@@ -2,67 +2,89 @@ import 'package:flutter/material.dart';
 
 import '../tokens/app_theme_extension.dart';
 import '../tokens/color_tokens.dart';
+import '../tokens/elevation_tokens.dart';
 import '../tokens/motion_tokens.dart';
+import '../tokens/primitives/app_palette.dart';
+import '../tokens/radius_tokens.dart';
+import '../tokens/size_tokens.dart';
 import '../tokens/spacing_tokens.dart';
 import 'app_theme.dart';
 import 'light_theme.dart' show LightTypographyTokens;
+import 'theme_data_builder.dart';
 
+/// Dark semantic colors. Depth comes from progressively *lighter* surfaces
+/// (not shadows), and brand/status colors use lighter ramp steps so they
+/// keep ≥ 4.5:1 contrast on dark backgrounds.
 class DarkColorTokens extends ColorTokens {
   const DarkColorTokens();
 
   @override
-  Color get surfacePrimary => const Color(0xFF1C1C1E);
+  Color get surfacePrimary => AppPalette.neutral950;
   @override
-  Color get surfaceSecondary => const Color(0xFF2C2C2E);
+  Color get surfaceSecondary => AppPalette.neutral900;
   @override
-  Color get surfaceTertiary => const Color(0xFF3A3A3C);
+  Color get surfaceTertiary => AppPalette.neutral800;
   @override
-  Color get surfaceInverse => const Color(0xFFFFFFFF);
+  Color get surfaceElevated => AppPalette.neutral850;
+  @override
+  Color get surfaceInverse => AppPalette.neutral50;
+  @override
+  Color get overlayScrim => AppPalette.black.withValues(alpha: 0.6);
 
   @override
-  Color get contentPrimary => const Color(0xFFF2F2F7);
+  Color get contentPrimary => AppPalette.neutral50;
   @override
-  Color get contentSecondary => const Color(0xFFAEAEB2);
+  Color get contentSecondary => AppPalette.neutral400;
   @override
-  Color get contentTertiary => const Color(0xFF8E8E93);
+  Color get contentTertiary => AppPalette.neutral500;
   @override
-  Color get contentDisabled => const Color(0xFF636366);
+  Color get contentDisabled => AppPalette.neutral700;
   @override
-  Color get contentInverse => const Color(0xFF1C1C1E);
+  Color get contentInverse => AppPalette.neutral900;
+  @override
+  Color get contentOnBrand => AppPalette.neutral0;
+  @override
+  Color get contentLink => AppPalette.brand300;
 
   @override
-  Color get borderPrimary => const Color(0xFF48484A);
+  Color get borderPrimary => AppPalette.neutral700;
   @override
-  Color get borderSecondary => const Color(0xFF3A3A3C);
+  Color get borderSecondary => AppPalette.neutral800;
   @override
-  Color get borderFocus => const Color(0xFF0A84FF);
+  Color get borderFocus => AppPalette.brand400;
 
   @override
-  Color get interactivePrimary => const Color(0xFF0A84FF);
+  Color get interactivePrimary => AppPalette.brand500;
   @override
-  Color get interactivePrimaryHover => const Color(0xFF409CFF);
+  Color get interactivePrimaryHover => AppPalette.brand400;
   @override
-  Color get interactivePrimaryPressed => const Color(0xFF6BB2FF);
+  Color get interactivePrimaryPressed => AppPalette.brand300;
   @override
-  Color get interactiveDisabled => const Color(0xFF48484A);
+  Color get interactiveSecondary => AppPalette.brand900;
+  @override
+  Color get interactiveDisabled => AppPalette.neutral800;
 
   @override
-  Color get statusSuccess => const Color(0xFF32D74B);
+  Color get statusSuccess => AppPalette.green400;
   @override
-  Color get statusWarning => const Color(0xFFFF9F0A);
+  Color get statusWarning => AppPalette.amber400;
   @override
-  Color get statusError => const Color(0xFFFF453A);
+  Color get statusError => AppPalette.red400;
   @override
-  Color get statusInfo => const Color(0xFF0A84FF);
+  Color get statusInfo => AppPalette.sky400;
+
+  @override
+  Color get statusSuccessSubtle => AppPalette.green900;
+  @override
+  Color get statusWarningSubtle => AppPalette.amber900;
+  @override
+  Color get statusErrorSubtle => AppPalette.red900;
+  @override
+  Color get statusInfoSubtle => AppPalette.sky900;
 }
 
 class DarkAppTheme extends AppTheme {
   const DarkAppTheme();
-
-  static const _colors = DarkColorTokens();
-  static const _typography = LightTypographyTokens(); // type scale is shared
-  static const _spacing = AppSpacingTokens();
-  static const _motion = AppMotionTokens();
 
   @override
   String get id => 'dark';
@@ -75,25 +97,15 @@ class DarkAppTheme extends AppTheme {
 
   @override
   AppThemeExtension get tokens => const AppThemeExtension(
-        colors: _colors,
-        typography: _typography,
-        spacing: _spacing,
-        motion: _motion,
+        colors: DarkColorTokens(),
+        typography: LightTypographyTokens(), // type scale is shared
+        spacing: AppSpacingTokens(),
+        motion: AppMotionTokens(),
+        radius: AppRadiusTokens(),
+        elevation: DarkElevationTokens(),
+        size: AppSizeTokens(),
       );
 
   @override
-  ThemeData get themeData {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: _colors.interactivePrimary,
-      brightness: Brightness.dark,
-    );
-
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: _colors.surfacePrimary,
-      extensions: [tokens],
-    );
-  }
+  ThemeData get themeData => buildThemeData(tokens, brightness);
 }

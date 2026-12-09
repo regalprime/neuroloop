@@ -33,9 +33,30 @@ import 'package:neuroloop/features/reader/domain/usecases/get_book_thumbnail_use
 import 'package:neuroloop/features/reader/domain/usecases/import_book_usecase.dart';
 import 'package:neuroloop/features/reader/presentation/bloc/books_bloc/books_bloc.dart';
 import 'package:neuroloop/features/reader/presentation/bloc/pdf_reader_bloc/pdf_bloc.dart';
+import 'package:neuroloop/features/habit/data/datasources/habit_local_data_source.dart';
+import 'package:neuroloop/features/habit/data/repositories/habit_repository_impl.dart';
+import 'package:neuroloop/features/habit/domain/repositories/habit_repository.dart';
+import 'package:neuroloop/features/habit/presentation/bloc/habit_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final getIt = GetIt.instance;
+
+void configureHabitModule() {
+  getIt.registerLazySingleton<HabitLocalDataSource>(
+    () => HabitLocalDataSource(preferences: getIt<SharedPreferences>()),
+  );
+
+  getIt.registerLazySingleton<HabitRepository>(
+    () => HabitRepositoryImpl(dataSource: getIt<HabitLocalDataSource>()),
+  );
+
+  getIt.registerFactory<HabitBloc>(
+    () => HabitBloc(
+      repository: getIt<HabitRepository>(),
+      idGenerator: getIt<IdGenerator>(),
+    ),
+  );
+}
 
 Future<void> configureDependencies() async {
   await configureCoreModule();
@@ -44,6 +65,7 @@ Future<void> configureDependencies() async {
   configureLanguageModule();
   configureAlarmModule();
   configureReaderModule();
+  configureHabitModule();
 
   assert(getIt.isRegistered<ThemeBloc>());
   assert(getIt.isRegistered<BooksRepository>());

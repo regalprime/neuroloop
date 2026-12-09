@@ -1,6 +1,10 @@
 import 'package:go_router/go_router.dart';
+import 'package:neuroloop/core/design_system/gallery/design_system_gallery.dart';
 import 'package:neuroloop/features/dashboard/presentation/dashboard_scope.dart';
 import 'package:neuroloop/features/dashboard/presentation/dashboard_view.dart';
+import 'package:neuroloop/features/habit/presentation/pages/habits_view.dart';
+import 'package:neuroloop/features/habit/presentation/providers/habit_scope.dart';
+import 'package:neuroloop/features/mini_game/wheel/presentation/wheel_view.dart';
 import 'package:neuroloop/features/reader/presentation/pages/books_view.dart';
 import 'package:neuroloop/features/reader/presentation/pages/pdf_reader_view.dart';
 import 'package:neuroloop/features/reader/presentation/providers/books_scope.dart';
@@ -30,6 +34,8 @@ class AppRouter {
         },
         branches: [
           _dashboardBranch(),
+          _habitBranch(),
+          _wheelBranch(),
           _readerBranch(),
           _settingsBranch(),
         ],
@@ -57,6 +63,34 @@ class AppRouter {
             return const DashboardScope(
               child: DashboardView(),
             );
+          },
+        ),
+      ],
+    );
+  }
+
+  static StatefulShellBranch _habitBranch() {
+    return StatefulShellBranch(
+      routes: [
+        GoRoute(
+          path: AppRoutes.habits,
+          builder: (context, state) {
+            return const HabitScope(
+              child: HabitsView(),
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  static StatefulShellBranch _wheelBranch() {
+    return StatefulShellBranch(
+      routes: [
+        GoRoute(
+          path: AppRoutes.wheel,
+          builder: (context, state) {
+            return WheelView();
           },
         ),
       ],
@@ -92,6 +126,10 @@ class AppRouter {
             GoRoute(
               path: 'language',
               builder: (_, __) => const LanguagePickerScreen(),
+            ),
+            GoRoute(
+              path: 'design-system',
+              builder: (_, __) => const DesignSystemGallery(),
             ),
           ],
         ),

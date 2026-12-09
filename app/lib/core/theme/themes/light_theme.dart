@@ -2,58 +2,83 @@ import 'package:flutter/material.dart';
 
 import '../tokens/app_theme_extension.dart';
 import '../tokens/color_tokens.dart';
+import '../tokens/elevation_tokens.dart';
 import '../tokens/motion_tokens.dart';
+import '../tokens/primitives/app_palette.dart';
+import '../tokens/radius_tokens.dart';
+import '../tokens/size_tokens.dart';
 import '../tokens/spacing_tokens.dart';
 import '../tokens/typography_tokens.dart';
 import 'app_theme.dart';
+import 'theme_data_builder.dart';
 
+/// Light semantic colors, mapped onto [AppPalette] primitives.
 class LightColorTokens extends ColorTokens {
   const LightColorTokens();
 
   @override
-  Color get surfacePrimary => const Color(0xFFFFFFFF);
+  Color get surfacePrimary => AppPalette.neutral0;
   @override
-  Color get surfaceSecondary => const Color(0xFFF5F5F7);
+  Color get surfaceSecondary => AppPalette.neutral50;
   @override
-  Color get surfaceTertiary => const Color(0xFFEBEBEF);
+  Color get surfaceTertiary => AppPalette.neutral100;
   @override
-  Color get surfaceInverse => const Color(0xFF1C1C1E);
+  Color get surfaceElevated => AppPalette.neutral0;
+  @override
+  Color get surfaceInverse => AppPalette.neutral900;
+  @override
+  Color get overlayScrim => AppPalette.black.withValues(alpha: 0.4);
 
   @override
-  Color get contentPrimary => const Color(0xFF1C1C1E);
+  Color get contentPrimary => AppPalette.neutral900;
   @override
-  Color get contentSecondary => const Color(0xFF6E6E73);
+  Color get contentSecondary => AppPalette.neutral600;
   @override
-  Color get contentTertiary => const Color(0xFF9A9A9E);
+  Color get contentTertiary => AppPalette.neutral500;
   @override
-  Color get contentDisabled => const Color(0xFFC7C7CC);
+  Color get contentDisabled => AppPalette.neutral300;
   @override
-  Color get contentInverse => const Color(0xFFFFFFFF);
+  Color get contentInverse => AppPalette.neutral0;
+  @override
+  Color get contentOnBrand => AppPalette.neutral0;
+  @override
+  Color get contentLink => AppPalette.brand600;
 
   @override
-  Color get borderPrimary => const Color(0xFFD1D1D6);
+  Color get borderPrimary => AppPalette.neutral300;
   @override
-  Color get borderSecondary => const Color(0xFFE5E5EA);
+  Color get borderSecondary => AppPalette.neutral200;
   @override
-  Color get borderFocus => const Color(0xFF0A84FF);
+  Color get borderFocus => AppPalette.brand500;
 
   @override
-  Color get interactivePrimary => const Color(0xFF0A66FF);
+  Color get interactivePrimary => AppPalette.brand600;
   @override
-  Color get interactivePrimaryHover => const Color(0xFF0052D4);
+  Color get interactivePrimaryHover => AppPalette.brand700;
   @override
-  Color get interactivePrimaryPressed => const Color(0xFF003D9E);
+  Color get interactivePrimaryPressed => AppPalette.brand800;
   @override
-  Color get interactiveDisabled => const Color(0xFFC7C7CC);
+  Color get interactiveSecondary => AppPalette.brand50;
+  @override
+  Color get interactiveDisabled => AppPalette.neutral200;
 
   @override
-  Color get statusSuccess => const Color(0xFF1F9254);
+  Color get statusSuccess => AppPalette.green600;
   @override
-  Color get statusWarning => const Color(0xFFB25E0A);
+  Color get statusWarning => AppPalette.amber600;
   @override
-  Color get statusError => const Color(0xFFD62D2D);
+  Color get statusError => AppPalette.red600;
   @override
-  Color get statusInfo => const Color(0xFF0A66FF);
+  Color get statusInfo => AppPalette.sky600;
+
+  @override
+  Color get statusSuccessSubtle => AppPalette.green50;
+  @override
+  Color get statusWarningSubtle => AppPalette.amber50;
+  @override
+  Color get statusErrorSubtle => AppPalette.red50;
+  @override
+  Color get statusInfoSubtle => AppPalette.sky50;
 }
 
 class LightTypographyTokens extends TypographyTokens {
@@ -63,59 +88,96 @@ class LightTypographyTokens extends TypographyTokens {
 
   @override
   TextStyle get displayLarge => const TextStyle(
-      fontFamily: _family, fontSize: 57, fontWeight: FontWeight.w400, height: 1.12);
+      fontFamily: _family,
+      fontSize: 57,
+      fontWeight: FontWeight.w400,
+      height: 1.12);
   @override
   TextStyle get displayMedium => const TextStyle(
-      fontFamily: _family, fontSize: 45, fontWeight: FontWeight.w400, height: 1.16);
+      fontFamily: _family,
+      fontSize: 45,
+      fontWeight: FontWeight.w400,
+      height: 1.16);
 
   @override
   TextStyle get headlineLarge => const TextStyle(
-      fontFamily: _family, fontSize: 32, fontWeight: FontWeight.w600, height: 1.25);
+      fontFamily: _family,
+      fontSize: 32,
+      fontWeight: FontWeight.w600,
+      height: 1.25);
   @override
   TextStyle get headlineMedium => const TextStyle(
-      fontFamily: _family, fontSize: 28, fontWeight: FontWeight.w600, height: 1.29);
+      fontFamily: _family,
+      fontSize: 28,
+      fontWeight: FontWeight.w600,
+      height: 1.29);
   @override
   TextStyle get headlineSmall => const TextStyle(
-      fontFamily: _family, fontSize: 24, fontWeight: FontWeight.w600, height: 1.33);
+      fontFamily: _family,
+      fontSize: 24,
+      fontWeight: FontWeight.w600,
+      height: 1.33);
 
   @override
   TextStyle get titleLarge => const TextStyle(
-      fontFamily: _family, fontSize: 22, fontWeight: FontWeight.w600, height: 1.27);
+      fontFamily: _family,
+      fontSize: 22,
+      fontWeight: FontWeight.w600,
+      height: 1.27);
   @override
   TextStyle get titleMedium => const TextStyle(
-      fontFamily: _family, fontSize: 16, fontWeight: FontWeight.w600, height: 1.5);
+      fontFamily: _family,
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      height: 1.5);
   @override
   TextStyle get titleSmall => const TextStyle(
-      fontFamily: _family, fontSize: 14, fontWeight: FontWeight.w600, height: 1.43);
+      fontFamily: _family,
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+      height: 1.43);
 
   @override
   TextStyle get bodyLarge => const TextStyle(
-      fontFamily: _family, fontSize: 16, fontWeight: FontWeight.w400, height: 1.5);
+      fontFamily: _family,
+      fontSize: 16,
+      fontWeight: FontWeight.w400,
+      height: 1.5);
   @override
   TextStyle get bodyMedium => const TextStyle(
-      fontFamily: _family, fontSize: 14, fontWeight: FontWeight.w400, height: 1.43);
+      fontFamily: _family,
+      fontSize: 14,
+      fontWeight: FontWeight.w400,
+      height: 1.43);
   @override
   TextStyle get bodySmall => const TextStyle(
-      fontFamily: _family, fontSize: 12, fontWeight: FontWeight.w400, height: 1.33);
+      fontFamily: _family,
+      fontSize: 12,
+      fontWeight: FontWeight.w400,
+      height: 1.33);
 
   @override
   TextStyle get labelLarge => const TextStyle(
-      fontFamily: _family, fontSize: 14, fontWeight: FontWeight.w500, height: 1.43);
+      fontFamily: _family,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+      height: 1.43);
   @override
   TextStyle get labelMedium => const TextStyle(
-      fontFamily: _family, fontSize: 12, fontWeight: FontWeight.w500, height: 1.33);
+      fontFamily: _family,
+      fontSize: 12,
+      fontWeight: FontWeight.w500,
+      height: 1.33);
   @override
   TextStyle get labelSmall => const TextStyle(
-      fontFamily: _family, fontSize: 11, fontWeight: FontWeight.w500, height: 1.45);
+      fontFamily: _family,
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      height: 1.45);
 }
 
 class LightAppTheme extends AppTheme {
   const LightAppTheme();
-
-  static const _colors = LightColorTokens();
-  static const _typography = LightTypographyTokens();
-  static const _spacing = AppSpacingTokens();
-  static const _motion = AppMotionTokens();
 
   @override
   String get id => 'light';
@@ -128,25 +190,15 @@ class LightAppTheme extends AppTheme {
 
   @override
   AppThemeExtension get tokens => const AppThemeExtension(
-        colors: _colors,
-        typography: _typography,
-        spacing: _spacing,
-        motion: _motion,
+        colors: LightColorTokens(),
+        typography: LightTypographyTokens(),
+        spacing: AppSpacingTokens(),
+        motion: AppMotionTokens(),
+        radius: AppRadiusTokens(),
+        elevation: LightElevationTokens(),
+        size: AppSizeTokens(),
       );
 
   @override
-  ThemeData get themeData {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: _colors.interactivePrimary,
-      brightness: Brightness.light,
-    );
-
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: _colors.surfacePrimary,
-      extensions: [tokens],
-    );
-  }
+  ThemeData get themeData => buildThemeData(tokens, brightness);
 }

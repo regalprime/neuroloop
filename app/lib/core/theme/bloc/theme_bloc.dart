@@ -9,7 +9,8 @@ part 'theme_event.dart';
 part 'theme_state.dart';
 
 class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
-  ThemeBloc({required this.repository}) : super(ThemeState(theme: ThemeRegistry.defaultTheme)) {
+  ThemeBloc({required this.repository})
+      : super(ThemeState(theme: ThemeRegistry.defaultTheme)) {
     on<ThemeStarted>(_onThemeStarted);
     on<ThemeChanged>(_onThemeChanged);
   }
