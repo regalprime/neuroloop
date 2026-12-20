@@ -2,6 +2,15 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Bản đồ trên Mi Band: GPS, tải tuyến/ô bản đồ, dịch vụ nền -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
         android:name="${applicationName}"
@@ -29,6 +38,50 @@
 
         </activity>
 
+        <!-- Navigation: nhận "Chia sẻ" từ Google Maps -->
+        <activity
+            android:name=".navigation.ShareToNavigationActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="Dẫn đường Mi Band"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- Navigation: đọc thông báo dẫn đường của Google Maps -->
+        <service
+            android:name=".navigation.MapsNotificationListener"
+            android:exported="true"
+            android:label="NeuroLoop – Dẫn đường Mi Band"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Navigation: vẽ bản đồ và gửi lên Mi Band -->
+        <service
+            android:name=".navigation.map.MapNavigationService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- Navigation: chia sẻ file .rpk sang AstroBox -->
+        <provider
+            android:name=".navigation.map.BandFileProvider"
+            android:authorities="${applicationId}.navigation.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/navigation_file_paths" />
+        </provider>
+
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
@@ -39,6 +92,15 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
+        </intent>
+        <!-- Navigation: kiểm tra / mở Google Maps và Mi Fitness -->
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.xiaomi.wearable" />
+        <package android:name="com.mi.health" />
+        <package android:name="com.xiaomi.hm.health" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="google.navigation" />
         </intent>
     </queries>
 

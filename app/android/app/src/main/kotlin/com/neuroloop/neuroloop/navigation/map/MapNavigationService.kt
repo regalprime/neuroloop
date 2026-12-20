@@ -1,0 +1,560 @@
+package com.neuroloop.neuroloop.navigation.map
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.graphics.BitmapFactory
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.neuroloop.neuroloop.navigation.Maneuver
+import com.neuroloop.neuroloop.navigation.NavigationRepository
+import com.neuroloop.neuroloop.navigation.SharedRoute
+import com.neuroloop.neuroloop.navigation.TravelMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Dịch vụ nền của chế độ "Bản đồ trên Mi Band":
+ * GPS → bám tuyến OSRM → vẽ khung 192×490 → gửi PNG theo khúc qua Mi Fitness → chờ vòng tay xác nhận → lặp.
+ */
+class MapNavigationService : Service() {
+
+    companion object {
+        private const val ACTION_START = "com.neuroloop.neuroloop.map.START"
+        private const val ACTION_STOP = "com.neuroloop.neuroloop.map.STOP"
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_ADDRESS = "address"
+        private const val EXTRA_URL = "url"
+        private const val EXTRA_QUERY = "query"
+        private const val EXTRA_MODE = "mode"
+
+        private const val CHANNEL_ID = "neuroloop_band_map_service"
+        private const val NOTIFICATION_ID = 77_010
+
+        private const val MIN_FRAME_INTERVAL_MS = 1_500L
+        private const val ACK_TIMEOUT_MS = 8_000L
+        private const val IDLE_REFRESH_MS = 10_000L
+        private val ALERT_THRESHOLDS = intArrayOf(500, 200, 100, 50)
+        /** Lúc bắt đầu: điểm xuất phát của lộ trình chia sẻ ở gần → coi như đã ở đó. */
+        private const val START_STOP_RADIUS = 150.0
+        private const val PASSED_STOP_RADIUS = 60.0
+
+        fun start(context: Context, route: SharedRoute, mode: TravelMode) {
+            val intent = Intent(context, MapNavigationService::class.java)
+                .setAction(ACTION_START)
+                .putExtra(EXTRA_TITLE, route.title)
+                .putExtra(EXTRA_ADDRESS, route.address)
+                .putExtra(EXTRA_URL, route.url)
+                .putExtra(EXTRA_QUERY, route.navigationQuery)
+                .putExtra(EXTRA_MODE, mode.name)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, MapNavigationService::class.java).setAction(ACTION_STOP))
+        }
+
+        fun hasLocationPermission(context: Context) =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var session: Job? = null
+
+    private lateinit var link: BandLink
+    private lateinit var tiles: TileCache
+    private val renderer = BandFrameRenderer()
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var locationManager: LocationManager? = null
+
+    // ---- trạng thái phiên (chỉ sửa trên luồng của scope, trừ các biến @Volatile)
+    @Volatile private var location: Location? = null
+    @Volatile private var linkReady = false
+    @Volatile private var awaitingAck = -1
+    @Volatile private var forceFrame = true
+
+    private var destination: LatLng? = null
+    /** Điểm dừng còn lại của lộ trình Google Maps (không gồm điểm đến), theo thứ tự. */
+    private val stops = ArrayList<LatLng>()
+    private var mode = TravelMode.MOTORBIKE
+    private var route: Route? = null
+    private var tracker: RouteTracker? = null
+    private var heading = 0.0
+    private var frameId = 0
+    private var lastSendAt = 0L
+    private var lastSignature: String? = null
+    private var offRouteCount = 0
+    private var lastRouteAt = 0L
+    private var routing = false
+    private var arrivedAt = 0L
+    private var lastAlertKey: String? = null
+    private var lastAlertBucket = -1
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        NavigationRepository.init(applicationContext)
+        MapSessionRepository.init(applicationContext)
+        tiles = TileCache(applicationContext)
+        link = BandLinkFactory.create(applicationContext)
+        link.setOnMessage(::onBandMessage)
+        link.connect { state, detail ->
+            linkReady = state == BandLinkState.READY
+            MapSessionRepository.link(state, detail)
+            if (linkReady) {
+                forceFrame = true
+                awaitingAck = -1
+                link.launchWearApp()
+            }
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        startInForeground()
+        if (!hasLocationPermission(this)) {
+            MapSessionRepository.status("Thiếu quyền vị trí")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val shared = SharedRoute(
+            id = System.currentTimeMillis(),
+            title = intent?.getStringExtra(EXTRA_TITLE) ?: "Điểm đến",
+            address = intent?.getStringExtra(EXTRA_ADDRESS),
+            url = intent?.getStringExtra(EXTRA_URL),
+            navigationQuery = intent?.getStringExtra(EXTRA_QUERY),
+            sharedAt = System.currentTimeMillis(),
+        )
+        mode = intent?.getStringExtra(EXTRA_MODE)
+            ?.let { runCatching { TravelMode.valueOf(it) }.getOrNull() } ?: TravelMode.MOTORBIKE
+
+        acquireWakeLock()
+        startLocationUpdates()
+        session?.cancel()
+        session = scope.launch { runSession(shared) }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        session?.cancel()
+        locationManager?.removeUpdates(locationListener)
+        // Báo vòng tay kết thúc (cố gửi nhanh trước khi huỷ scope)
+        val l = link
+        CoroutineScope(Dispatchers.Default).launch {
+            withTimeoutOrNull(3_000) { l.send(BandProtocol.end()) }
+            l.close()
+        }
+        scope.cancel()
+        wakeLock?.let { if (it.isHeld) it.release() }
+        MapSessionRepository.stopped()
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------------ phiên dẫn đường
+
+    private suspend fun runSession(shared: SharedRoute) {
+        MapSessionRepository.started(shared.title)
+        resetSession()
+
+        status("Đang đọc lộ trình Google Maps…")
+        val resolved = withContext(Dispatchers.IO) {
+            runCatching { DestinationResolver.resolveRoute(shared) }.getOrNull()
+        }
+        if (resolved == null) {
+            status("Không tìm được toạ độ \"${shared.title}\"")
+            return
+        }
+        destination = resolved.destination
+        stops.clear()
+        stops.addAll(resolved.waypoints.dropLast(1))
+        resolved.mode?.let { mode = it }
+        val source = if (resolved.fromGoogleRoute) {
+            "Theo lộ trình Google Maps · ${resolved.waypoints.size} điểm"
+        } else {
+            "Theo điểm đến đã chọn"
+        }
+        MapSessionRepository.routeSource(source)
+
+        status("Đang chờ GPS…")
+        val firstFix = withTimeoutOrNull(90_000) {
+            while (location == null) delay(300)
+            location
+        }
+        if (firstFix == null) {
+            status("Không bắt được GPS — ra chỗ thoáng và thử lại")
+            return
+        }
+
+        val start = LatLng(firstFix.latitude, firstFix.longitude)
+        dropPassedStops(start, START_STOP_RADIUS)
+        if (!computeRoute(start, null)) return
+        status("Đang dẫn đường")
+
+        while (scope.isActive) {
+            try {
+                tick()
+            } catch (t: Throwable) {
+                status("Lỗi: ${t.message}")
+            }
+            if (arrivedAt > 0 && System.currentTimeMillis() - arrivedAt > 25_000) {
+                stopSelf()
+                return
+            }
+            delay(400)
+        }
+    }
+
+    private fun resetSession() {
+        route = null
+        tracker = null
+        frameId = 0
+        lastSendAt = 0
+        lastSignature = null
+        offRouteCount = 0
+        arrivedAt = 0
+        lastAlertKey = null
+        lastAlertBucket = -1
+        forceFrame = true
+        awaitingAck = -1
+    }
+
+    /**
+     * Tuyến đi từ vị trí hiện tại qua các điểm dừng còn lại của lộ trình Google Maps tới điểm đến,
+     * đúng thứ tự trong link chia sẻ.
+     */
+    private suspend fun computeRoute(from: LatLng, bearing: Double?): Boolean {
+        val dest = destination ?: return false
+        routing = true
+        lastRouteAt = System.currentTimeMillis()
+        val points = listOf(from) + stops + dest
+        val result = withContext(Dispatchers.IO) {
+            runCatching { OsrmClient.fetch(points, mode, bearing) }
+        }
+        routing = false
+        val r = result.getOrElse {
+            status("Không tính được tuyến: ${it.message}")
+            return false
+        }
+        route = r
+        tracker = RouteTracker(r)
+        offRouteCount = 0
+        forceFrame = true
+        return true
+    }
+
+    private suspend fun tick() {
+        val loc = location ?: return
+        val r = route ?: return
+        val t = tracker ?: return
+        val now = System.currentTimeMillis()
+        val pos = LatLng(loc.latitude, loc.longitude)
+        dropPassedStops(pos, PASSED_STOP_RADIUS)
+        val st = t.update(pos)
+
+        // ---- lệch tuyến → tính lại
+        val limit = max(40.0, if (loc.hasAccuracy()) loc.accuracy * 1.5 else 40.0)
+        offRouteCount = if (st.offRouteMeters > limit) offRouteCount + 1 else 0
+        if (offRouteCount >= 3 && !routing && now - lastRouteAt > 15_000) {
+            status("Lệch tuyến — đang tính lại…")
+            val h = if (loc.hasBearing() && loc.speed > 2) loc.bearing.toDouble() else null
+            if (computeRoute(pos, h)) status("Đang dẫn đường")
+            return
+        }
+
+        // ---- hướng bản đồ: hướng di chuyển GPS, đứng yên thì theo hướng tuyến
+        heading = when {
+            loc.hasBearing() && loc.hasSpeed() && loc.speed > 1.5f -> loc.bearing.toDouble()
+            st.offRouteMeters < 25 -> st.routeBearing
+            else -> heading
+        }
+
+        // ---- chỉ dẫn: ưu tiên chữ của Google Maps nếu Maps đang dẫn đường
+        val google = NavigationRepository.state.value.current?.takeIf { now - it.updatedAt < 8_000 }
+        val arrived = st.remaining < 25 || destination?.let { Geo.distance(pos, it) < 25 } == true
+        val maneuver: Maneuver
+        val distanceText: String
+        val distanceMeters: Int?
+        val instruction: String
+        when {
+            arrived -> {
+                maneuver = Maneuver.ARRIVE
+                distanceText = "Đến nơi"
+                distanceMeters = 0
+                instruction = MapSessionRepository.state.value.destinationTitle ?: ""
+                if (arrivedAt == 0L) {
+                    arrivedAt = now
+                    sendBuzz(long = true)
+                    status("Đã đến nơi")
+                }
+            }
+            google != null -> {
+                maneuver = google.maneuver
+                distanceText = google.distanceText ?: Geo.formatDistance(st.distanceToNextStep)
+                distanceMeters = google.distanceMeters
+                instruction = google.instruction
+            }
+            else -> {
+                val step = st.nextStep
+                maneuver = step?.maneuver ?: Maneuver.STRAIGHT
+                distanceText = Geo.formatDistance(st.distanceToNextStep)
+                distanceMeters = st.distanceToNextStep.roundToInt()
+                instruction = step?.instruction ?: "Đi theo tuyến"
+            }
+        }
+
+        if (!arrived) maybeAlert(maneuver, instruction, distanceMeters)
+
+        // ---- có cần khung mới không?
+        val signature = listOf(
+            (pos.lat * 50_000).roundToInt(), (pos.lng * 50_000).roundToInt(),
+            (heading / 5).roundToInt(), distanceText, instruction,
+        ).joinToString("|")
+        val since = now - lastSendAt
+        val waitingAck = awaitingAck >= 0 && since < ACK_TIMEOUT_MS
+        val due = forceFrame || signature != lastSignature || since > IDLE_REFRESH_MS
+        if (!due || since < MIN_FRAME_INTERVAL_MS || waitingAck) return
+        if (!linkReady && since < 2_500 && !forceFrame) return
+
+        // ---- vẽ
+        val zoom = when {
+            mode == TravelMode.WALKING -> 17
+            loc.hasSpeed() && loc.speed > 16f -> 15
+            else -> 16
+        }
+        val showTiles = MapSessionRepository.state.value.showMapTiles
+        if (showTiles) withContext(Dispatchers.IO) { tiles.ensure(BandFrameRenderer.tilesFor(pos, zoom)) }
+
+        val ahead = ArrayList<LatLng>()
+        ahead += st.snapped
+        val limitAlong = st.along + 2_000
+        var i = st.segment + 1
+        while (i < r.points.size && r.cumulative[i] <= limitAlong) ahead += r.points[i++]
+        if (i < r.points.size) ahead += r.points[i]
+
+        val eta = SimpleDateFormat("HH:mm", Locale.getDefault()).format(
+            Date(now + (st.remaining / max(r.distance / max(r.duration, 1.0), 1.0) * 1000).toLong())
+        )
+        val frame = BandFrameRenderer.Frame(
+            position = pos,
+            bearing = heading,
+            zoom = zoom,
+            routeAhead = ahead,
+            nextManeuverPoint = if (google == null) st.nextStep?.let { r.points[it.index] } else null,
+            destination = destination,
+            stops = stops.toList(),
+            maneuver = maneuver,
+            distanceText = distanceText,
+            instruction = instruction,
+            footer = "${Geo.formatDistance(st.remaining)} · $eta",
+            tile = if (showTiles) tiles::cached else null,
+        )
+        val started = System.currentTimeMillis()
+        val png = renderer.encodePng(frame)
+        BitmapFactory.decodeByteArray(png, 0, png.size)?.let { MapSessionRepository.preview(it) }
+
+        lastSignature = signature
+        lastSendAt = now
+        forceFrame = false
+        if (!linkReady) return
+
+        val id = ++frameId
+        var ok = true
+        for (chunk in BandProtocol.frameChunks(id, png)) {
+            if (!link.send(chunk)) {
+                ok = false
+                break
+            }
+        }
+        if (ok) {
+            awaitingAck = id
+            MapSessionRepository.frameSent(png.size, System.currentTimeMillis() - started)
+        } else {
+            status("Gửi khung lỗi — kiểm tra kết nối Mi Fitness")
+            forceFrame = true
+        }
+    }
+
+    /** Bỏ các điểm dừng đã tới (theo thứ tự): lúc bắt đầu bán kính rộng, khi đang đi thì 60 m. */
+    private fun dropPassedStops(pos: LatLng, radius: Double) {
+        while (stops.isNotEmpty() && Geo.distance(pos, stops.first()) < radius) {
+            stops.removeAt(0)
+            forceFrame = true
+        }
+    }
+
+    /** Rung vòng tay khi sang bước mới hoặc vượt mốc 500/200/100/50 m. */
+    private suspend fun maybeAlert(maneuver: Maneuver, instruction: String, meters: Int?) {
+        val key = maneuver.name + "|" + instruction.lowercase()
+        val bucket = meters?.let { d -> ALERT_THRESHOLDS.count { d <= it } } ?: 0
+        val alert = when {
+            key != lastAlertKey -> {
+                val first = lastAlertKey == null
+                lastAlertKey = key
+                lastAlertBucket = bucket
+                !first || bucket > 0
+            }
+            bucket > lastAlertBucket -> {
+                lastAlertBucket = bucket
+                true
+            }
+            else -> false
+        }
+        if (alert) sendBuzz(long = bucket >= ALERT_THRESHOLDS.size)
+    }
+
+    private suspend fun sendBuzz(long: Boolean) {
+        if (linkReady) link.send(BandProtocol.buzz(long))
+    }
+
+    private fun onBandMessage(text: String) {
+        when (val msg = BandProtocol.parse(text)) {
+            BandProtocol.Incoming.Hello -> {
+                forceFrame = true
+                awaitingAck = -1
+            }
+            is BandProtocol.Incoming.Ack -> if (msg.id == awaitingAck) awaitingAck = -1
+            BandProtocol.Incoming.Unknown -> Unit
+        }
+    }
+
+    private fun status(text: String) {
+        MapSessionRepository.status(text)
+        if (linkReady && MapSessionRepository.state.value.framesSent == 0) {
+            scope.launch { link.send(BandProtocol.message(text)) }
+        }
+        updateNotification(text)
+    }
+
+    // ------------------------------------------------------------------ GPS
+
+    private val locationListener = object : LocationListener {
+        override fun onLocationChanged(l: Location) {
+            val current = location
+            // Bỏ vị trí mạng kém chính xác khi đã có GPS gần đây
+            if (current != null && l.provider != LocationManager.GPS_PROVIDER &&
+                current.provider == LocationManager.GPS_PROVIDER &&
+                l.time - current.time < 10_000
+            ) return
+            location = l
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+        override fun onProviderEnabled(provider: String) = Unit
+        override fun onProviderDisabled(provider: String) = Unit
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startLocationUpdates() {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        locationManager = lm
+        lm.removeUpdates(locationListener)
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            try {
+                if (!lm.isProviderEnabled(provider)) continue
+                lm.getLastKnownLocation(provider)?.let { last ->
+                    if (System.currentTimeMillis() - last.time < 60_000 && location == null) location = last
+                }
+                val interval = if (provider == LocationManager.GPS_PROVIDER) 1_000L else 3_000L
+                lm.requestLocationUpdates(provider, interval, 0f, locationListener, Looper.getMainLooper())
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ foreground
+
+    private fun startInForeground() {
+        ensureChannel()
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        } else 0
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification("Đang khởi động…"), type)
+    }
+
+    private fun buildNotification(text: String): Notification {
+        var flags = PendingIntent.FLAG_UPDATE_CURRENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags = flags or PendingIntent.FLAG_IMMUTABLE
+        val stopIntent = PendingIntent.getService(
+            this, 1, Intent(this, MapNavigationService::class.java).setAction(ACTION_STOP), flags,
+        )
+        val openIntent = packageManager.getLaunchIntentForPackage(packageName)?.let {
+            PendingIntent.getActivity(this, 2, it, flags)
+        }
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_map)
+            .setContentTitle("Bản đồ trên Mi Band")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(openIntent)
+            .addAction(0, "Dừng", stopIntent)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun updateNotification(text: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFICATION_ID, buildNotification(text))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun ensureChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(CHANNEL_ID) != null) return
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Bản đồ Mi Band (chạy nền)", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Thông báo thường trực khi đang gửi bản đồ lên Mi Band"
+                setShowBadge(false)
+            }
+        )
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "neuroloop:band-map").apply {
+            setReferenceCounted(false)
+            acquire(4 * 60 * 60 * 1000L) // tối đa 4 giờ
+        }
+    }
+}

@@ -11,3 +11,6 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# SDK Xiaomi xms-wearable: không được phân phối lại, mỗi người tự tải
+app/libs/*.aar

@@ -5,6 +5,7 @@ import 'package:neuroloop/features/dashboard/presentation/dashboard_view.dart';
 import 'package:neuroloop/features/habit/presentation/pages/habits_view.dart';
 import 'package:neuroloop/features/habit/presentation/providers/habit_scope.dart';
 import 'package:neuroloop/features/mini_game/wheel/presentation/wheel_view.dart';
+import 'package:neuroloop/features/navigation/presentation/navigation_view.dart';
 import 'package:neuroloop/features/reader/presentation/pages/books_view.dart';
 import 'package:neuroloop/features/reader/presentation/pages/pdf_reader_view.dart';
 import 'package:neuroloop/features/reader/presentation/providers/books_scope.dart';
@@ -37,6 +38,7 @@ class AppRouter {
           _habitBranch(),
           _wheelBranch(),
           _readerBranch(),
+          _navigationBranch(),
           _settingsBranch(),
         ],
       ),
@@ -107,6 +109,17 @@ class AppRouter {
               child: BooksView(),
             );
           },
+        ),
+      ],
+    );
+  }
+
+  static StatefulShellBranch _navigationBranch() {
+    return StatefulShellBranch(
+      routes: [
+        GoRoute(
+          path: AppRoutes.navigation,
+          builder: (context, state) => const NavigationView(),
         ),
       ],
     );

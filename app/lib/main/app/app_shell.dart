@@ -40,6 +40,11 @@ class AppShell extends StatelessWidget {
             label: 'Library',
           ),
           const BottomNavigationBarItem(
+            icon: Icon(Icons.navigation_outlined),
+            activeIcon: Icon(Icons.navigation),
+            label: 'Navi',
+          ),
+          const BottomNavigationBarItem(
             icon: Icon(Icons.settings_outlined),
             activeIcon: Icon(Icons.settings),
             label: 'Settings',

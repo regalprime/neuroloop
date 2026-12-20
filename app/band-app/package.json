@@ -1,0 +1,12 @@
+{
+  "name": "neuroloop-band-map",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Quick app Vela cho Mi Band 9: hiển thị bản đồ dẫn đường do app NeuroLoop vẽ",
+  "scripts": {
+    "build": "node scripts/build.js"
+  },
+  "devDependencies": {
+    "aiot-toolkit": "2.0.5"
+  }
+}

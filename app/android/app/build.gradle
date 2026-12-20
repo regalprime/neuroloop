@@ -5,6 +5,8 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+def xmsAar = 'libs/xms-wearable-lib_1.4_release.aar'
+
 android {
     namespace = "com.neuroloop.neuroloop"
     compileSdk = flutter.compileSdkVersion
@@ -37,6 +39,15 @@ android {
         }
     }
 
+    buildFeatures {
+        compose true
+    }
+
+    composeOptions {
+        // Kotlin 1.8.22 <-> Compose Compiler 1.4.8
+        kotlinCompilerExtensionVersion = '1.4.8'
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
@@ -56,6 +67,14 @@ android {
         versionName = flutter.versionName
     }
 
+    // ---- SDK Xiaomi (xms-wearable) cho chế độ bản đồ Mi Band ----
+    // Không được phân phối lại → tự đặt file vào android/app/libs/. Không có file thì dùng bản giả lập.
+    sourceSets {
+        main {
+            java.srcDirs += file(xmsAar).exists() ? 'src/xms/kotlin' : 'src/noxms/kotlin'
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.debug
@@ -65,11 +84,45 @@ android {
 
     dependencies {
         implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
-
         implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+
+        // ---- Jetpack Compose ----
+        def composeBom = platform('androidx.compose:compose-bom:2023.06.01')
+        implementation composeBom
+
+        implementation 'androidx.compose.ui:ui'
+        implementation 'androidx.compose.material3:material3'
+        implementation 'androidx.compose.ui:ui-tooling-preview'
+        debugImplementation 'androidx.compose.ui:ui-tooling'
+
+        implementation 'androidx.activity:activity-compose:1.7.2'
+
+        if (file(xmsAar).exists()) {
+            implementation files(xmsAar)
+        }
+
+        testImplementation 'junit:junit:4.13.2'
+        testImplementation 'org.json:json:20231013'
     }
 }
 
 flutter {
     source = "../.."
+}
+
+// ---- Đóng gói sẵn app vòng tay (.rpk) vào APK ----
+// Build trước bằng: cd app/band-app && npm run build [-- --package com.neuroloop.neuroloop]
+// Mỗi flavor lấy đúng .rpk có cùng tên gói (bắt buộc để Mi Fitness cho hai app nói chuyện).
+def bandDist = file('../../band-app/dist')
+[dev: 'com.neuroloop.neuroloop.dev', prod: 'com.neuroloop.neuroloop'].each { flavor, pkg ->
+    def outDir = new File(project.buildDir, "generated/bandRpk/$flavor")
+    android.sourceSets[flavor].assets.srcDirs += outDir
+    def copyTask = tasks.register("copyBandRpk${flavor.capitalize()}", Copy) {
+        from(bandDist) {
+            include "${pkg}.debug.*.rpk", "${pkg}.release.*.rpk"
+            rename { 'neuroloop-map.rpk' }
+        }
+        into new File(outDir, 'band')
+    }
+    tasks.named('preBuild').configure { dependsOn copyTask }
 }

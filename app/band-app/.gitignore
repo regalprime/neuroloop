@@ -1,0 +1,6 @@
+node_modules/
+dist/
+build/
+# Khoá ký xuất từ keystore — KHÔNG commit
+sign/
+src/logo.png

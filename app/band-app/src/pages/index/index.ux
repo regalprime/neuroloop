@@ -1,0 +1,218 @@
+<!--
+  Màn hình bản đồ trên Mi Band 9.
+  Vela không có <canvas> → điện thoại vẽ sẵn ảnh PNG 192×490, gửi theo khúc base64 qua Mi Fitness;
+  ở đây chỉ ghép khúc, ghi file và hiển thị. Giao thức: xem BandProtocol.kt phía điện thoại.
+-->
+<template>
+  <div class="page">
+    <image if="{{ img }}" class="frame" src="{{ img }}" oncomplete="onImgOk" onerror="onImgErr"></image>
+    <div if="{{ !img }}" class="wait">
+      <text class="title">NeuroLoop</text>
+      <text class="msg">{{ msg }}</text>
+    </div>
+  </div>
+</template>
+
+<style>
+  .page {
+    width: 192px;
+    height: 490px;
+    background-color: #000000;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+  .frame {
+    width: 192px;
+    height: 490px;
+  }
+  .wait {
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+  }
+  .title {
+    font-size: 28px;
+    color: #00e5ff;
+    margin-bottom: 16px;
+  }
+  .msg {
+    width: 172px;
+    font-size: 20px;
+    color: #ffffff;
+    text-align: center;
+  }
+</style>
+
+<script>
+const interconnect = require('@system.interconnect')
+const file = require('@system.file')
+const vibrator = require('@system.vibrator')
+const brightness = require('@system.brightness')
+const base64 = require('../../common/base64.js')
+
+const FILE_PREFIX = 'internal://files/nl_map_'
+
+export default {
+  data: {
+    img: '',
+    msg: 'Đang chờ điện thoại…'
+  },
+
+  onInit() {
+    this.frameId = -1
+    this.chunks = null
+    this.got = 0
+    this.shownId = -1
+    this.oldUri = ''
+    this.cleanupFiles()
+
+    this.conn = interconnect.instance()
+    this.conn.onmessage = (event) => this.onMessage(event)
+    this.conn.onopen = () => this.sayHi()
+    this.conn.onclose = () => {
+      if (!this.img) this.msg = 'Mất kết nối điện thoại'
+    }
+    this.conn.onerror = () => {
+      if (!this.img) this.msg = 'Chưa kết nối được app NeuroLoop trên điện thoại'
+    }
+    this.keepScreen(true)
+    this.sayHi()
+  },
+
+  onShow() {
+    this.keepScreen(true)
+    this.sayHi()
+  },
+
+  onHide() {
+    this.keepScreen(false)
+  },
+
+  onDestroy() {
+    this.keepScreen(false)
+    this.cleanupFiles()
+  },
+
+  keepScreen(on) {
+    try {
+      brightness.setKeepScreenOn({ keepScreenOn: on, success() {}, fail() {} })
+    } catch (e) {}
+  },
+
+  send(obj) {
+    try {
+      this.conn.send({ data: obj, success() {}, fail() {} })
+    } catch (e) {}
+  },
+
+  sayHi() {
+    this.send({ t: 'hi' })
+  },
+
+  onMessage(event) {
+    let d = event && event.data !== undefined ? event.data : event
+    if (typeof d === 'string') {
+      try {
+        d = JSON.parse(d)
+      } catch (e) {
+        return
+      }
+    }
+    if (!d || !d.t) return
+
+    if (d.t === 'f') {
+      this.onChunk(d)
+    } else if (d.t === 'buzz') {
+      try {
+        vibrator.vibrate({ mode: d.m === 'long' ? 'long' : 'short' })
+      } catch (e) {}
+    } else if (d.t === 'msg') {
+      if (!this.img) this.msg = d.s
+    } else if (d.t === 'end') {
+      this.img = ''
+      this.msg = 'Đã kết thúc dẫn đường'
+      this.cleanupFiles()
+    }
+  },
+
+  onChunk(d) {
+    if (d.id !== this.frameId) {
+      // Khung mới → bỏ khung cũ còn dở
+      this.frameId = d.id
+      this.chunks = new Array(d.n)
+      this.got = 0
+    }
+    if (!this.chunks || d.i >= this.chunks.length || this.chunks[d.i]) return
+    this.chunks[d.i] = d.b
+    this.got++
+    if (this.got === this.chunks.length) {
+      const b64 = this.chunks.join('')
+      this.chunks = null
+      this.got = 0
+      this.showFrame(d.id, b64)
+    }
+  },
+
+  showFrame(id, b64) {
+    let bytes
+    try {
+      bytes = base64.decode(b64)
+    } catch (e) {
+      this.send({ t: 'ack', id: id, ok: false })
+      return
+    }
+    // Mỗi khung một tên file mới: <image> có thể cache ảnh cùng đường dẫn
+    const uri = FILE_PREFIX + id + '.png'
+    file.writeArrayBuffer({
+      uri: uri,
+      buffer: bytes,
+      success: () => {
+        this.oldUri = this.img && this.img.indexOf(FILE_PREFIX) === 0 ? this.img : ''
+        this.shownId = id
+        this.img = uri
+      },
+      fail: () => {
+        // Không ghi được file → thử hiển thị trực tiếp bằng data URI
+        this.oldUri = ''
+        this.shownId = id
+        this.img = 'data:image/png;base64,' + b64
+      }
+    })
+  },
+
+  onImgOk() {
+    this.send({ t: 'ack', id: this.shownId, ok: true })
+    if (this.oldUri && this.oldUri !== this.img) {
+      const old = this.oldUri
+      this.oldUri = ''
+      try {
+        file.delete({ uri: old, success() {}, fail() {} })
+      } catch (e) {}
+    }
+  },
+
+  onImgErr() {
+    this.send({ t: 'ack', id: this.shownId, ok: false })
+  },
+
+  cleanupFiles() {
+    try {
+      file.list({
+        uri: 'internal://files/',
+        success: (res) => {
+          const list = (res && res.fileList) || []
+          list.forEach((f) => {
+            if (f.uri && f.uri.indexOf(FILE_PREFIX) === 0 && f.uri !== this.img) {
+              try {
+                file.delete({ uri: f.uri, success() {}, fail() {} })
+              } catch (e) {}
+            }
+          })
+        },
+        fail() {}
+      })
+    } catch (e) {}
+  }
+}
+</script>
