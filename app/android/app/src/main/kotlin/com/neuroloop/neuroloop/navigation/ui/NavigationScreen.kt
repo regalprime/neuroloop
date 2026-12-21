@@ -2,7 +2,22 @@ package com.neuroloop.neuroloop.navigation.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.neuroloop.neuroloop.navigation.direct.AuthKeyExtractor
+import com.neuroloop.neuroloop.navigation.direct.DirectBandConfig
+import com.neuroloop.neuroloop.navigation.direct.DirectBandLink
+import com.neuroloop.neuroloop.navigation.direct.InstallOutcome
+import com.neuroloop.neuroloop.navigation.mifit.MiFitnessControl
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.core.app.ActivityCompat
 import androidx.compose.runtime.LaunchedEffect
 import com.neuroloop.neuroloop.navigation.map.BandAppPackage
@@ -103,6 +118,8 @@ fun NavigationScreen(activity: Activity) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) resumeTick++
+            // Kết nối thẳng giữ vòng tay độc quyền: rời tab thì nhả cho Mi Fitness / dịch vụ bản đồ
+            if (event == Lifecycle.Event.ON_PAUSE) BandLinkMonitor.release()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -148,6 +165,116 @@ fun NavigationScreen(activity: Activity) {
         else toast("Đang chuẩn bị bản đồ cho Mi Band…")
     }
 
+    // ---------- Kết nối thẳng (auth key từ log Mi Fitness) ----------
+    val scope = rememberCoroutineScope()
+    var directBand by remember { mutableStateOf(DirectBandConfig.load(activity)) }
+    var directBusy by remember { mutableStateOf<String?>(null) }
+    var installProgress by remember { mutableStateOf<Int?>(null) }
+    var showAlternative by remember { mutableStateOf(false) }
+    var useDirectLink by remember { mutableStateOf(DirectBandConfig.useDirectLink(activity)) }
+    var waitingForceStop by remember { mutableStateOf(false) }
+    var installRequested by remember { mutableStateOf(false) }
+
+    fun saveBand(keyHex: String, logMac: String?, logModel: String?): Boolean {
+        val bonded = DirectBandLink.bondedBands(activity)
+        val match = logMac?.let { m -> bonded.firstOrNull { it.second == m.uppercase() } }
+            ?: bonded.firstOrNull { it.first.contains("Band", ignoreCase = true) }
+        val mac = match?.second ?: logMac
+        if (mac == null) {
+            toast("Không thấy Mi Band trong danh sách Bluetooth đã ghép đôi")
+            return false
+        }
+        if (!DirectBandConfig.save(activity, mac, match?.first ?: logModel, keyHex)) {
+            toast("Không lưu được key")
+            return false
+        }
+        directBand = DirectBandConfig.load(activity)
+        BandLinkMonitor.check(activity)
+        return true
+    }
+
+    val logPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        directBusy = "Đang tìm auth key trong file log…"
+        scope.launch {
+            val found = withContext(Dispatchers.IO) {
+                try {
+                    activity.contentResolver.openInputStream(uri)?.use {
+                        AuthKeyExtractor.extract(it, uri.lastPathSegment ?: "log")
+                    }.orEmpty()
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            }
+            directBusy = null
+            val bonded = DirectBandLink.bondedBands(activity).map { it.second }.toSet()
+            val best = found.firstOrNull { it.mac != null && it.mac in bonded } ?: found.firstOrNull()
+            if (best == null) {
+                toast("Không thấy auth key trong file này. Mở Mi Fitness cho vòng tay đồng bộ rồi xuất log lại.")
+            } else if (saveBand(best.key, best.mac, best.model)) {
+                installRequested = true // chọn xong file là cài luôn
+            }
+        }
+    }
+
+    var afterBluetoothGrant by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val bluetoothPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        val next = afterBluetoothGrant
+        afterBluetoothGrant = null
+        if (ok) next?.invoke() else toast("Cần quyền Thiết bị ở gần để nối Bluetooth với vòng tay")
+    }
+
+    fun withBluetooth(action: () -> Unit) {
+        if (DirectBandLink.hasBluetoothPermission(activity) || Build.VERSION.SDK_INT < 31) {
+            action()
+        } else {
+            afterBluetoothGrant = action
+            bluetoothPermission.launch(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+    }
+
+    /** Cài app bản đồ lên vòng tay; Mi Fitness bận → chờ người dùng Buộc dừng rồi tự cài tiếp khi quay lại. */
+    fun runInstall() {
+        if (directBusy != null) return
+        withBluetooth {
+            waitingForceStop = false
+            directBusy = "Đang nối tới Mi Band…"
+            installProgress = null
+            scope.launch {
+                val out = BandLinkMonitor.installBandApp(
+                    activity,
+                    onStatus = { s -> activity.runOnUiThread { if (directBusy != null) directBusy = s } },
+                    onProgress = { p -> activity.runOnUiThread { installProgress = p } },
+                )
+                directBusy = null
+                installProgress = null
+                when {
+                    out is InstallOutcome.Success -> {
+                        toast(
+                            (if (out.already) "Mi Band đã có app bản đồ." else "Đã cài app bản đồ lên Mi Band.") +
+                                if (useDirectLink) "" else " Đang mở lại Mi Fitness — đồng ý quyền nếu được hỏi.",
+                        )
+                        if (!useDirectLink) MiFitnessControl.launch(activity)
+                    }
+                    out is InstallOutcome.Failed && out.bandBusy -> waitingForceStop = true
+                    out is InstallOutcome.Failed -> toast(out.reason)
+                }
+                BandLinkMonitor.check(activity)
+            }
+        }
+    }
+
+    // Chọn file zip xong → cài luôn; quay về từ màn "Buộc dừng" → cài tiếp
+    LaunchedEffect(installRequested) {
+        if (installRequested) {
+            installRequested = false
+            runInstall()
+        }
+    }
+    LaunchedEffect(resumeTick) {
+        if (waitingForceStop) runInstall()
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -190,6 +317,50 @@ fun NavigationScreen(activity: Activity) {
                 )
             }
             item {
+                DirectBandCard(
+                    band = directBand,
+                    link = mapState.linkState,
+                    linkDetail = mapState.linkDetail,
+                    busy = directBusy,
+                    installProgress = installProgress,
+                    rpkBundled = rpkBundled,
+                    waitingForceStop = waitingForceStop,
+                    onOpenMiFitness = {
+                        if (!NavigationPermissions.openWearableApp(activity)) toast("Không mở được Mi Fitness")
+                    },
+                    onPickLog = { withBluetooth { logPicker.launch(arrayOf("*/*")) } },
+                    onManualKey = { key ->
+                        withBluetooth {
+                            if (AuthKeyExtractor.fromText(key) == null) toast("Key phải là 32 ký tự hex")
+                            else if (saveBand(key, directBand?.mac, directBand?.name)) toast("Đã lưu key")
+                        }
+                    },
+                    onForceStop = {
+                        if (!MiFitnessControl.openAppDetails(activity)) toast("Không mở được cài đặt của Mi Fitness")
+                    },
+                    onInstall = { runInstall() },
+                    useDirect = useDirectLink,
+                    onUseDirectChange = { on ->
+                        DirectBandConfig.setUseDirectLink(activity, on)
+                        useDirectLink = on
+                        withBluetooth { BandLinkMonitor.check(activity) }
+                    },
+                    onCheck = { BandLinkMonitor.check(activity) },
+                    onLaunch = { BandLinkMonitor.launchWearApp() },
+                    onForget = {
+                        DirectBandConfig.clear(activity)
+                        directBand = null
+                        useDirectLink = false
+                        BandLinkMonitor.check(activity)
+                    },
+                )
+            }
+            item {
+                TextButton(onClick = { showAlternative = !showAlternative }) {
+                    Text(if (showAlternative) "Ẩn cách khác" else "Cách khác: cài bằng AstroBox")
+                }
+            }
+            if (showAlternative) item {
                 BandAppSetupCard(
                     link = mapState.linkState,
                     rpkBundled = rpkBundled,

@@ -128,7 +128,8 @@ class MapNavigationService : Service() {
         NavigationRepository.init(applicationContext)
         MapSessionRepository.init(applicationContext)
         tiles = TileCache(applicationContext)
-        link = BandLinkFactory.create(applicationContext)
+        BandLinkMonitor.release() // kết nối thẳng chỉ cho một phiên: nhường cho dịch vụ
+        link = BandLinks.create(applicationContext)
         link.setOnMessage(::onBandMessage)
         link.connect { state, detail ->
             linkReady = state == BandLinkState.READY
@@ -404,7 +405,7 @@ class MapNavigationService : Service() {
             awaitingAck = id
             MapSessionRepository.frameSent(png.size, System.currentTimeMillis() - started)
         } else {
-            status("Gửi khung lỗi — kiểm tra kết nối Mi Fitness")
+            status("Gửi khung lỗi — kiểm tra kết nối vòng tay")
             forceFrame = true
         }
     }

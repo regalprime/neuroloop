@@ -150,13 +150,13 @@ private fun LinkRow(link: BandLinkState?, detail: String?) {
         Spacer(Modifier.width(8.dp))
         Column {
             Text(link?.label ?: "Vòng tay: kiểm tra khi bắt đầu", style = MaterialTheme.typography.bodyMedium)
-            val hint = when (link) {
+            val hint = detail ?: when (link) {
                 BandLinkState.SDK_MISSING ->
                     "Đặt xms-wearable-lib_1.4_release.aar vào android/app/libs rồi build lại. " +
                         "Vẫn xem trước được ở đây."
                 BandLinkState.APP_NOT_INSTALLED -> "Cài file .rpk từ thư mục band-app lên vòng tay."
                 BandLinkState.NEED_PERMISSION -> "Mở Mi Fitness và đồng ý cấp quyền cho NeuroLoop."
-                else -> detail
+                else -> null
             }
             hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }

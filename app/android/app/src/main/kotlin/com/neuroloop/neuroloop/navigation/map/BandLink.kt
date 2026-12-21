@@ -1,14 +1,19 @@
 package com.neuroloop.neuroloop.navigation.map
 
-/** Trạng thái kênh điện thoại ↔ app trên vòng tay (qua Mi Fitness). */
+/** Trạng thái kênh điện thoại ↔ app trên vòng tay (qua Mi Fitness SDK hoặc kết nối thẳng). */
 enum class BandLinkState(val label: String) {
     SDK_MISSING("Thiếu SDK Xiaomi (xms-wearable-lib) trong app"),
-    CONNECTING("Đang kết nối Mi Fitness…"),
+    CONNECTING("Đang kết nối vòng tay…"),
     NO_DEVICE("Không thấy vòng tay — mở Mi Fitness và kết nối Mi Band"),
     NEED_PERMISSION("Chưa được Mi Fitness cấp quyền"),
     APP_NOT_INSTALLED("Chưa cài app NeuroLoop trên vòng tay"),
     READY("Đã kết nối vòng tay"),
-    ERROR("Lỗi kết nối Mi Fitness"),
+    ERROR("Lỗi kết nối vòng tay"),
+
+    // Kết nối thẳng (không qua Mi Fitness)
+    NEED_KEY("Chưa có auth key của vòng tay"),
+    BAND_BUSY("Vòng tay đang bận — tắt Mi Fitness rồi thử lại"),
+    AUTH_FAILED("Auth key không đúng với vòng tay"),
 }
 
 /**
@@ -19,7 +24,7 @@ interface BandLink {
     val sdkAvailable: Boolean
     fun connect(onState: (BandLinkState, String?) -> Unit)
     fun setOnMessage(handler: (String) -> Unit)
-    /** @return true nếu Mi Fitness xác nhận đã gửi. */
+    /** @return true nếu vòng tay (hoặc Mi Fitness) xác nhận đã nhận. */
     suspend fun send(text: String): Boolean
     fun launchWearApp()
     fun close()

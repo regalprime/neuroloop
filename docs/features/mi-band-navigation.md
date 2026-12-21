@@ -12,6 +12,7 @@
   [3. Cấp quyền](#3-cấp-quyền-trong-tab-navi) ·
   [4. Mi Fitness](#4-thiết-lập-mi-fitness) ·
   [5. Cài app bản đồ lên vòng tay](#5-cài-app-bản-đồ-lên-vòng-tay-một-lần) ·
+  [5b. AstroBox (cách cũ)](#5b-cách-khác-astrobox--mi-fitness-sdk) ·
   [6. Chạy thử](#6-chạy-thử)
 - **Phần II — Sử dụng**
   [7. Chia sẻ từ Google Maps](#7-dùng-hằng-ngày-chia-sẻ-từ-google-maps) ·
@@ -34,6 +35,7 @@
   [22. Chế độ thông báo](#22-luồng-chế-độ-thông-báo-chỉ-dẫn) ·
   [23. Kiểm tra cài đặt](#23-luồng-kiểm-tra-cài-đặt--kết-nối) ·
   [24. Giao thức](#24-giao-thức-tin-nhắn) ·
+  [24b. Kết nối thẳng](#24b-kết-nối-thẳng-giao-thức-với-vòng-tay) ·
   [25. Mã nguồn](#25-cấu-trúc-mã-nguồn) ·
   [26. Quyết định thiết kế](#26-quyết-định-thiết-kế) ·
   [27. Dịch vụ miễn phí](#27-dịch-vụ-miễn-phí-đang-dùng) ·
@@ -48,11 +50,23 @@ Chức năng có hai chế độ. Có thể dùng một trong hai hoặc cả ha
 | Chế độ | Trên vòng tay | Cần cài lên vòng tay? |
 |---|---|---|
 | **Thông báo chỉ dẫn** | Thông báo chữ `→ 200 m · Rẽ phải vào Lê Lợi`, rung khi sắp rẽ | Không |
-| **Bản đồ trên Mi Band** | Ảnh toàn màn hình: mũi tên rẽ, khoảng cách, bản đồ xoay theo hướng đi, tuyến, điểm dừng, điểm đến, giờ đến | Có: app **NeuroLoop Map** (`.rpk`), cài **một lần** bằng AstroBox |
+| **Bản đồ trên Mi Band** | Ảnh toàn màn hình: mũi tên rẽ, khoảng cách, bản đồ xoay theo hướng đi, tuyến, điểm dừng, điểm đến, giờ đến | Có: app **NeuroLoop Map** (`.rpk`). **Chính APK tự cài** qua Bluetooth |
 
-Vì sao chế độ bản đồ cần cài app lên vòng tay: nếu chỉ có Mi Fitness, Mi Band 9 hiện được thông báo **dạng chữ**
-(không hiện ảnh) và mặt đồng hồ là **ảnh tĩnh**. Muốn có bản đồ cập nhật theo vị trí thì vòng tay phải chạy một quick app.
-Xiaomi không cung cấp cách nào để APK tự cài app lên vòng tay, nên cộng đồng Mi Band 9 thường cài một lần bằng **AstroBox**.
+Vì sao chế độ bản đồ cần app trên vòng tay: qua Mi Fitness, Mi Band 9 chỉ hiện thông báo **dạng chữ**
+(không hiện ảnh), còn mặt đồng hồ là **ảnh tĩnh**. Muốn bản đồ cập nhật theo vị trí thì vòng tay phải chạy một quick app.
+
+Có hai việc khác nhau: **cài** app lên vòng tay (một lần) và **gửi** bản đồ mỗi lần dẫn đường.
+
+| Việc | Cách làm | Mi Fitness |
+|---|---|---|
+| **Gửi bản đồ** (hằng ngày, mặc định) | Qua dịch vụ `XMS_WEARABLE_SERVICE` của Mi Fitness, đúng kênh mà SDK interconnect chính thức và các app cộng đồng dùng (MiNavigateRing, VelaWatchNav, mi-band9-gaodenav…). NeuroLoop tự gọi dịch vụ này qua Binder nên **không cần file AAR** | **Vẫn chạy bình thường**, không phải tắt |
+| **Cài app lên vòng tay** (một lần) | APK lấy auth key từ log Mi Fitness, tự nối Bluetooth rồi gửi file `.rpk` | Tạm **buộc dừng ~1 phút** trong lúc cài, xong mở lại |
+| Gửi bản đồ bằng nối thẳng (dự phòng) | Bật **Nối thẳng khi dẫn đường**, dùng khi Mi Fitness không chuyển tin | Phải tắt trong lúc dẫn đường |
+| Cài bằng AstroBox (cách khác) | Mục 5b | AstroBox cũng cần đóng Mi Fitness |
+
+Vì sao việc cài vẫn phải tạm tắt Mi Fitness: dịch vụ của Mi Fitness không có lệnh cài app cho bên ngoài. Menu Debug
+*"Install third app"* chỉ có trong bản Mi Fitness dành cho đối tác của Xiaomi, hoặc khi dùng module Xposed (cần root).
+Các app như G Navigation không phải tắt vì app trên đồng hồ của họ được cài từ kho ứng dụng chính thức của Xiaomi.
 
 ---
 
@@ -61,11 +75,10 @@ Xiaomi không cung cấp cách nào để APK tự cài app lên vòng tay, nên
 ## 1. Chuẩn bị
 
 - Điện thoại Android 7.0 trở lên đã cài **Google Maps** và **Mi Fitness**. Mi Band 9 đã ghép đôi với Mi Fitness.
-- Tài khoản Xiaomi đang dùng trong Mi Fitness. Bạn cần nó để lấy *auth key* lúc cài app lên vòng tay.
-- **AstroBox**: công cụ mã nguồn mở của AstralSightStudios cho thiết bị Xiaomi Vela, chạy trên Android, Windows và macOS.
-  Chỉ cần dùng một lần để cài app lên vòng tay.
+  App dùng lại phần ghép đôi Bluetooth này và lấy auth key từ log của Mi Fitness.
 - File APK NeuroLoop. Bản dev có tên gói `com.neuroloop.neuroloop.dev`, bản prod là `com.neuroloop.neuroloop`.
   File `.rpk` cho vòng tay đã **đóng gói sẵn trong APK**.
+- Không cần AstroBox, máy tính hay SDK nào khác. Chỉ cách cũ ở mục 5b mới cần AstroBox.
 
 ## 2. Cài APK
 
@@ -104,7 +117,41 @@ Quyền **Vị trí** được hỏi ở lần đầu bạn bật bản đồ tr
 
 ## 5. Cài app bản đồ lên vòng tay (một lần)
 
-Làm theo thẻ **App bản đồ trên Mi Band** trong tab Navi:
+Dùng thẻ **Bản đồ trên Mi Band — cài app** trong tab Navi. Luồng giống OpenMemeBand và BandNav:
+**xuất log → chọn file zip → app có trên Mi Band**.
+
+1. **Xuất log Mi Fitness.** Trong Mi Fitness vào *Hồ sơ → Giới thiệu ứng dụng này*, chạm vào logo **10 lần** rồi bấm OK.
+   Mi Fitness lưu một file zip vào `Download/wearablelog`. (Hướng dẫn theo Mi Fitness 3.60; bản khác có thể đặt menu
+   chỗ khác.)
+2. **Bấm "Chọn file zip log Mi Fitness"** và chọn file mới nhất. Lần đầu, Android hỏi quyền **Thiết bị ở gần**: hãy
+   cho phép. App tự làm tiếp các việc sau:
+   - tìm auth key trong log (`encryptKey`, `token`, `authKey`… tuỳ phiên bản) và khớp với Mi Band đã ghép đôi;
+   - thử đóng tiến trình nền của Mi Fitness, nối thẳng tới vòng tay và cài app *NeuroLoop Map*, mất vài giây;
+   - **mở lại Mi Fitness** để vòng tay nối lại. Lần đầu, Mi Fitness hỏi cấp quyền cho NeuroLoop: bấm **Đồng ý**.
+3. **Chỉ khi Mi Fitness vẫn giữ vòng tay**, thẻ mới hiện nút **Buộc dừng Mi Fitness**. Bấm nút đó, bấm *Buộc dừng*, rồi
+   quay lại NeuroLoop: app **tự cài tiếp**. Lý do: vòng tay chỉ nhận một app kết nối mỗi lúc, và app thường không có
+   quyền buộc dừng app khác. OpenMemeBand và BandNav cũng yêu cầu bước này.
+
+Khi thẻ báo **"App NeuroLoop Map đã có trên Mi Band ✓"** là xong. Từ đó dẫn đường đi qua Mi Fitness, không cần tắt nó nữa.
+Bấm **Mở app trên Mi Band** để thử.
+
+Trong **Tuỳ chọn khác**: chọn file zip khác, dán auth key 32 ký tự bằng tay (lấy từ Gadgetbridge, huami-token…),
+**Kiểm tra**, bật **Nối thẳng khi dẫn đường**, **Quên vòng tay này**. Nếu app đã có trên vòng tay (ví dụ cài bằng AstroBox)
+thì không cần chọn file zip.
+
+> **Xoá file zip trong `Download/wearablelog`** sau khi xong, vì trong đó có khoá của vòng tay. NeuroLoop chỉ lưu key
+> trên điện thoại, đã mã hoá bằng Android Keystore, và không gửi key đi đâu.
+> Nếu **huỷ ghép đôi rồi ghép lại** vòng tay trong Mi Fitness, key sẽ đổi: xuất log lại rồi chọn lại file.
+
+**Nếu Mi Fitness không chuyển tin** (trạng thái báo *"Mi Fitness chưa cho NeuroLoop gửi tin"* dù đã đồng ý quyền, hoặc
+app trên vòng tay chỉ hiện *"Đang chờ điện thoại…"*): theo ghi chép của cộng đồng, một số bản Mi Fitness quốc tế chỉ
+chuyển tin cho app được Xiaomi duyệt. Khi đó bật **Nối thẳng khi dẫn đường**. NeuroLoop sẽ tự nối Bluetooth lúc dẫn
+đường, nên Mi Fitness phải tắt trong lúc đó và không đồng bộ bước chân, giấc ngủ hay thông báo. NeuroLoop tự nhả kết
+nối khi bạn rời tab Navi và khi phiên bản đồ kết thúc.
+
+### 5b. Cách khác: cài bằng AstroBox
+
+Trong tab Navi, bấm **Cách khác: cài bằng AstroBox**. Cài xong, việc gửi bản đồ vẫn đi qua Mi Fitness như mục 5.
 
 1. **Cài AstroBox** trên điện thoại này hoặc trên máy tính.
 2. **Lấy auth key và kết nối vòng tay trong AstroBox.**
@@ -121,8 +168,7 @@ Làm theo thẻ **App bản đồ trên Mi Band** trong tab Navi:
 4. **Mở lại Mi Fitness** cho vòng tay kết nối lại, quay về tab Navi và bấm **Kiểm tra**.
    Khi thẻ hiện **"Đã cài và đã kết nối vòng tay"** là xong.
 
-> Auth key chỉ dùng khi cài hoặc cập nhật app trên vòng tay. Bản đồ hằng ngày được gửi qua Mi Fitness.
-> Nếu bạn **huỷ ghép đôi rồi ghép lại** vòng tay trong Mi Fitness, key sẽ đổi: lấy lại trong AstroBox khi cần cài lại.
+> Với cách này, auth key chỉ dùng lúc cài app. Bản đồ hằng ngày được gửi qua Mi Fitness.
 
 ## 6. Chạy thử
 
@@ -158,7 +204,8 @@ Thẻ bản đồ ghi rõ nguồn: *"Theo lộ trình Google Maps · N điểm"*
 | **Thiết lập** | Xem và cấp quyền, mở Mi Fitness |
 | **Đang dẫn đường** | Chỉ dẫn hiện tại đọc từ Google Maps, số lần đã gửi lên vòng tay |
 | **Bắt đầu dẫn đường** | Gõ điểm đến, chọn phương tiện (xe máy / ô tô / đi bộ / xe đạp), rồi bấm **Dẫn đường** (chỉ mở Google Maps) hoặc **Bản đồ trên Mi Band** |
-| **App bản đồ trên Mi Band** | Cài một lần bằng AstroBox (Lưu file / Chia sẻ / Kiểm tra), mở app trên vòng tay |
+| **Bản đồ trên Mi Band — cài app** | Chọn file zip log Mi Fitness → app tự cài lên Mi Band → tự mở lại Mi Fitness; nút **Buộc dừng Mi Fitness** chỉ hiện khi cần; **Tuỳ chọn khác** (nhập key, nối thẳng, quên vòng tay) |
+| *Cách khác: AstroBox + Mi Fitness SDK* (ẩn) | Thẻ **App bản đồ trên Mi Band** của cách cũ: Lưu file / Chia sẻ / Kiểm tra |
 | **Bản đồ trên Mi Band** | Trạng thái phiên, ảnh xem trước, nguồn tuyến, số khung và kích thước, nút **Dừng**, các tuỳ chọn |
 | **Mi Band** | Chế độ thông báo chỉ dẫn: bật/tắt, kèm giờ đến, gửi thử |
 | **Lộ trình đã chia sẻ** | 📍 mở bản đồ trên Mi Band · ▶ chỉ mở Google Maps · 🗑 xoá |
@@ -200,9 +247,14 @@ Thẻ bản đồ ghi rõ nguồn: *"Theo lộ trình Google Maps · N điểm"*
 
 | Triệu chứng | Cách xử lý |
 |---|---|
-| Thẻ báo **"Thiếu SDK Xiaomi"** | APK được build khi chưa có SDK. Nhà phát triển cần build lại (mục 13) |
+| **"Không thấy auth key trong file này"** | Mở Mi Fitness, chờ vòng tay đồng bộ, xuất log lại. Hoặc **Nhập key** tay |
+| **"Không thấy Mi Band trong danh sách Bluetooth đã ghép đôi"** | Ghép đôi vòng tay bằng Mi Fitness trước, và cho NeuroLoop quyền *Thiết bị ở gần* |
+| **"Vòng tay đang bận — tắt Mi Fitness"** (khi cài, hoặc khi bật nối thẳng) | Bấm nút **Buộc dừng Mi Fitness** trên thẻ → Buộc dừng → quay lại, app tự cài tiếp. Để vòng tay gần điện thoại. Trên máy Xiaomi, nếu vẫn không được thì dịch vụ *Xiaomi Interconnectivity* có thể đang giữ Bluetooth |
+| **"Auth key không đúng với vòng tay"** | Key đã đổi vì ghép đôi lại. Xuất log mới rồi chọn lại file |
+| Cài báo **"từ chối chữ ký"** | Vòng tay không nhận `.rpk` ký debug. Cần build `.rpk` ký release (mục 17) |
+| Thẻ báo **"Thiếu SDK Xiaomi"** | Chỉ gặp ở cách cũ (5b), khi APK build lúc chưa có SDK. Dùng kết nối thẳng, hoặc build lại (mục 13) |
 | Thẻ báo **"APK này chưa kèm file .rpk"** | Nhà phát triển cần build app vòng tay trước khi build APK (mục 14–15) |
-| **"Chưa cài app NeuroLoop trên vòng tay"** | Cài lại bằng AstroBox (mục 5). File phải đúng bản dev hoặc prod với APK |
+| **"Chưa cài app NeuroLoop trên vòng tay"** | Chọn lại file zip log, hoặc bấm **Hiện trên Mi Band**. Cách cũ: cài bằng AstroBox (mục 5b), file phải đúng bản dev hoặc prod với APK |
 | **"Chưa được Mi Fitness cấp quyền"** | Mở Mi Fitness, đồng ý hộp thoại cấp quyền cho NeuroLoop |
 | **"Không thấy vòng tay"** | Mở Mi Fitness, chờ vòng tay kết nối, rồi bấm **Kiểm tra** |
 | Vòng tay chỉ hiện "Đang chờ điện thoại…" | Chữ ký `.rpk` khác APK. Cài lại đúng file lấy từ chính APK đang dùng (nút **Lưu file**) |
@@ -228,6 +280,8 @@ Thẻ bản đồ ghi rõ nguồn: *"Theo lộ trình Google Maps · N điểm"*
 | `keytool` + `openssl` | Xuất chứng chỉ ký sang PEM. `openssl` có sẵn trong Git for Windows |
 
 ## 13. SDK Xiaomi (xms-wearable)
+
+> **Không bắt buộc.** Kết nối thẳng (mục 5 và 24b) không dùng SDK. SDK chỉ cần cho cách cũ (mục 5b).
 
 SDK `xms-wearable-lib_1.4_release.aar` của Xiaomi **không được phân phối lại**, nên repo không chứa file này.
 
@@ -287,9 +341,16 @@ cd app/android
 |---|---|
 | `MapsNotificationParserTest` (6) | Đọc thông báo Google Maps tiếng Việt và tiếng Anh: khoảng cách, hướng rẽ, ETA, "15 min" không bị hiểu là mét |
 | `MapLogicTest` (8) | Kết quả OSRM (kể cả nhiều chặng); bám tuyến và lệch tuyến; toạ độ, điểm dừng và phương tiện trong link Google Maps; PNG 4-bit hợp lệ và < 4 KB; định dạng khoảng cách |
+| `ProtoTest` (3) | Protobuf tối giản: varint, các kiểu trường, message lồng, dữ liệu bị cắt |
+| `WearCryptoTest` (5) | AES-CCM đúng vector NIST SP 800-38C; AES-CTR; tách khoá KDF "miwear-auth"; đọc auth key |
+| `WearFramingTest` (4) | CRC-16/ARC (`0xBB3D`); gói hỏi phiên bản SPP; cấu hình phiên 22 byte; tách khung bị cắt, có rác hoặc sai CRC |
+| `WearPacketsTest` (4) | Số trường của gói xác thực, quick app (type 20), truyền khối (type 22); gói khối + CRC-32; cắt khúc |
+| `AuthKeyExtractorTest` (6) | Key trong log JSON, kiểu `token=`, zip lồng, `.gz`, nhiều key, luồng trả từng byte |
+| `DirectFlowTest` (6) | Chạy trọn luồng với **vòng tay giả lập**: xác thực, key sai, cài `.rpk`, vòng tay từ chối, đã cài sẵn, mở app → 20/6 → 20/7, nhắn tin hai chiều, khung trùng seq; đọc manifest `.rpk` thật |
+| `MiFitnessBandLinkTest` (7) | Kênh qua Mi Fitness với dịch vụ XMS giả lập: sẵn sàng, gửi/nhận, mở app, không có Mi Fitness, vòng tay chưa nối, xin quyền / bị từ chối, chưa cài app, sai chữ ký, mã lỗi → trạng thái |
 
-Các phần **phải thử trên thiết bị thật**: kết nối Mi Fitness, hiển thị ảnh trên vòng tay, tốc độ gửi khung,
-thông báo Google Maps trên từng phiên bản.
+Các phần **phải thử trên thiết bị thật**: kết nối thẳng với Mi Band 9 thật (SPP hoặc BLE), cài `.rpk`, kết nối
+Mi Fitness (cách cũ), hiển thị ảnh trên vòng tay, tốc độ gửi khung, thông báo Google Maps trên từng phiên bản.
 
 ## 17. Phát hành bản prod
 
@@ -320,7 +381,7 @@ flowchart LR
     RT[RouteTracker]
     RENDER["BandFrameRenderer<br/>+ IndexedPng"]
     TC[TileCache]
-    LINK["BandLink<br/>(SDK xms-wearable)"]
+    LINK["BandLinks.create()<br/>DirectBandLink | SDK xms-wearable"]
     BN[BandNotifier]
   end
   GM[Google Maps] -- "Chia sẻ (link)" --> SA
@@ -340,14 +401,16 @@ flowchart LR
   TC --> CARTO[(CARTO tiles)]
   RENDER -- "PNG chia khúc" --> LINK
   BN -- "thông báo" --> MF
-  LINK <--> MF[Mi Fitness]
+  LINK <-- "cách cũ" --> MF[Mi Fitness]
   MF <-- Bluetooth --> BAND["Mi Band 9<br/>NeuroLoop Map (.rpk)"]
+  LINK <-- "kết nối thẳng: SPP / BLE<br/>khung V2 + AES" --> BAND
 ```
 
 Bố trí ba tầng:
 - **Flutter** chỉ giữ thanh tab. Tab Navi là `AndroidView` có `viewType` là `neuroloop/navigation_view`.
   `MainActivity` đăng ký `NavigationPlatformViewFactory`, factory này trả về một `ComposeView`.
-- **Kotlin** làm hết phần còn lại: giao diện Compose, đọc thông báo, dịch vụ nền, vẽ ảnh, kết nối Mi Fitness.
+- **Kotlin** làm hết phần còn lại: giao diện Compose, đọc thông báo, dịch vụ nền, vẽ ảnh, kết nối vòng tay
+  (thẳng qua Bluetooth hoặc qua Mi Fitness).
 - **Quick app Vela** trên vòng tay chỉ ghép các khúc ảnh, ghi file, hiển thị, rung và gửi xác nhận.
 
 ## 19. Luồng: chia sẻ → bắt đầu phiên bản đồ
@@ -486,6 +549,47 @@ connect → getConnectedNodes ──(không có)──► NO_DEVICE
 
 Không có SDK thì trạng thái là `SDK_MISSING`.
 
+`BandLinks.create()` chọn kênh như sau:
+
+- **Mặc định:** dùng `BandLinkFactory`. Có file AAR thì dùng SDK chính thức. Không có thì dùng `MiFitnessBandLink`, tự
+  gọi dịch vụ XMS của Mi Fitness bằng Binder, theo đúng các bước trong sơ đồ trên.
+- **Đã bật "Nối thẳng khi dẫn đường":** dùng `DirectBandLink`.
+
+Kênh Mi Fitness tự viết (`navigation/mifit/`):
+
+| Mục | Giá trị |
+|---|---|
+| Bind | `Intent("com.xiaomi.wearable.XMS_WEARABLE_SERVICE")`, gói `com.mi.health` (bản Trung Quốc) rồi `com.xiaomi.wearable` |
+| Descriptor | `com.xiaomi.xms.wearable.IWearableInterface`; mã giao dịch = 1 + thứ tự hàm: checkPermission 2, requestPermission 4, getConnectedNodes 5, isWearAppInstalled 6, launchWearApp 7, sendMessage 11, addListener 12, removeListener 13, setServiceConnectedListener 14 |
+| Quyền | `Permission` gửi dưới dạng chuỗi `data_manager`, `notify` |
+| Callback | Binder viết tay (INodeCallback, IPermission*Callback, IWearApp*Callback, IMessageCallback, IMessageListener) |
+| Mã trạng thái | 0 OK · −4 mất kết nối · −6 sai chữ ký · −7 chưa được cấp quyền · −8 chưa cài app trên vòng tay |
+
+Mi Fitness xác định app gọi qua UID của Binder, rồi so tên gói và chữ ký với app trên vòng tay.
+
+**Cài app** (`BandLinkMonitor.installBandApp`) luôn mở một `DirectBandLink` **tạm thời**, cài xong thì đóng ngay.
+Phiên nối thẳng đó kiểm tra như sau:
+
+```
+chưa có key ─► NEED_KEY          thiếu quyền Thiết bị ở gần ─► NEED_PERMISSION      Bluetooth tắt ─► NO_DEVICE
+      │
+      ▼
+thử SPP (UUID 1101, kênh 5, kênh 1) ─lỗi─► thử BLE (FE95: 5E/5F) ─lỗi─► thử lại 1 lần ─► BAND_BUSY
+      │ (nhớ cách đã thành công để lần sau thử trước)
+      ▼
+cấu hình phiên → xác thực ─sai key─► AUTH_FAILED
+      │
+      ▼
+danh sách app (20/0) ─không có gói NeuroLoop─► APP_NOT_INSTALLED   (bấm Cài đặt)
+      │
+      ▼
+READY ("Nối thẳng qua Bluetooth Classic")
+```
+
+Kết nối thẳng **giữ vòng tay độc quyền**, nên tab Navi nhả kết nối khi rời tab (`ON_PAUSE`) và nối lại khi quay về.
+`MapNavigationService` cũng nhả kết nối của tab trước khi mở kết nối riêng. Nếu mất kết nối giữa chừng, link tự nối
+lại sau 3 giây.
+
 ## 24. Giao thức tin nhắn
 
 Tin nhắn là JSON dạng chuỗi UTF-8. Mỗi tin không quá khoảng 2,5 KB, dưới giới hạn khoảng 4 KB của Mi Fitness.
@@ -500,6 +604,73 @@ Tin nhắn là JSON dạng chuỗi UTF-8. Mỗi tin không quá khoảng 2,5 KB,
 | VT → ĐT | `{"t":"ack","id":7,"ok":true}` | Đã hiển thị khung, điện thoại được gửi khung tiếp theo |
 
 Phía điện thoại xử lý ở `BandProtocol.kt`, phía vòng tay ở `band-app/src/pages/index/index.ux`.
+Hai cách nối (thẳng hoặc qua Mi Fitness) chở **cùng** các tin JSON này. App trên vòng tay nhận qua `@system.interconnect`
+và không cần biết đang dùng cách nào.
+
+## 24b. Kết nối thẳng: giao thức với vòng tay
+
+Thông số dưới đây lấy từ những gì cộng đồng đã giải mã (Gadgetbridge, AstroBox). Mã nguồn NeuroLoop **tự viết**,
+không chép mã AGPL của các dự án đó. Mã nằm trong gói `navigation/direct/`.
+
+```mermaid
+sequenceDiagram
+  participant P as NeuroLoop (DirectBandLink)
+  participant B as Mi Band 9
+  Note over P: key từ log Mi Fitness (AuthKeyExtractor), lưu bằng Keystore
+  P->>B: SPP RFCOMM 00001101-… (dự phòng: BLE FE95 5E/5F)
+  P->>B: BA DC FE 00 C0 03 00 00 00 00 EF (hỏi phiên bản, chỉ SPP)
+  P->>B: khung cấu hình phiên (A5 A5 02 …)
+  B-->>P: trả lời cấu hình (opcode 2)
+  P->>B: type 1 / id 26: nonce điện thoại (16 byte)
+  B-->>P: nonce vòng tay + HMAC
+  Note over P: KDF HMAC-SHA256 "miwear-auth" → khoá giải/mã + nonce
+  P->>B: type 1 / id 27: HMAC + thông tin máy (AES-CCM)
+  B-->>P: confirm_result = true
+  Note over P,B: từ đây lệnh protobuf được mã hoá AES-CTR
+  P->>B: 20/0 danh sách app
+  B-->>P: AppItem{gói, fingerprint, version}
+  opt chưa cài
+    P->>B: 20/1 chuẩn bị cài {gói, versionCode, cỡ}
+    P->>B: 22/0 chuẩn bị truyền {loại 64, MD5, cỡ}
+    P->>B: các khúc trên kênh 2
+    B-->>P: 20/2 kết quả cài (0 = OK)
+  end
+  P->>B: 20/4 mở app
+  B-->>P: 20/6 app hỏi trạng thái điện thoại
+  P->>B: 20/7 CONNECTED
+  B-->>P: 20/9 {"t":"hi"}
+  P->>B: 20/8 {"t":"f",…} các khúc ảnh
+  B-->>P: 20/9 {"t":"ack",…}
+```
+
+**Khung V2** (dùng chung cho SPP và BLE), little-endian:
+
+| Byte | Nội dung |
+|---|---|
+| 0–1 | `A5 A5` |
+| 2 | loại ở 4 bit thấp: 0 NAK, 1 ACK, 2 cấu hình phiên, 3 DATA |
+| 3 | seq (u8) |
+| 4–5 | độ dài payload |
+| 6–7 | CRC-16/ARC của payload |
+| 8… | payload. Với DATA, payload là `kênh │ opcode │ thân`: kênh 1 protobuf, 2 dữ liệu khối; opcode 1 rõ, 2 mã hoá |
+
+- Mỗi khung DATA nhận được đều phải ACK. Khung trùng seq (khi vòng tay gửi lại) chỉ ACK, không xử lý lại.
+  Khung gửi đi chờ ACK 5 giây, gửi lại tối đa 3 lần.
+- Cấu hình phiên: `01 │ 01 0300 010000 │ 02 0200 00FC │ 03 0200 2000 │ 04 0200 1027`
+  (phiên bản 1.0.0, khung tối đa 0xFC00, cửa sổ 32, chờ 10 000 ms).
+- Mã hoá sau xác thực: AES-128-CTR với IV bằng chính khoá, khởi tạo lại cho mỗi gói. Gửi dùng khoá `enc`,
+  nhận dùng khoá `dec`.
+- Gói khối (cài app): `00 │ 40 │ MD5(16) │ cỡ u32 │ file │ CRC-32 u32`. Gói được cắt thành khúc
+  `tổng u16 │ thứ tự u16 (từ 1) │ dữ liệu`, mỗi khúc dài tối đa `slice − 6` byte.
+
+**Số trường protobuf dùng tới** (`WearPacket`: type = 1, id = 2):
+
+| Trường | Gói | Nội dung |
+|---|---|---|
+| 3 `account` | 30 / 31 / 32 / 33 | AppVerify{nonce} / DeviceVerify{nonce, sign} / AppConfirm{sign, thông tin máy mã hoá} / DeviceConfirm{result} |
+| 22 `thirdparty_app` | 1 / 2 / 3 / 4 | danh sách app / yêu cầu cài / phản hồi chuẩn bị / kết quả cài |
+| 22 `thirdparty_app` | 5 / 6 / 8 / 9 | BasicInfo{gói, fingerprint} / LaunchInfo / AppStatus / MessageContent{BasicInfo, nội dung} |
+| 24 `mass` | 1 / 2 | PrepareRequest{loại, MD5, cỡ} / PrepareResponse{trạng thái, cỡ khúc} |
 
 ## 25. Cấu trúc mã nguồn
 
@@ -531,9 +702,25 @@ app/
 │     │     ├─ NavigationPermissions.kt        quyền, mở Mi Fitness
 │     │     ├─ NavigationPlatformView.kt       ComposeView ↔ Flutter
 │     │     ├─ ui/NavigationScreen.kt          màn hình chính
-│     │     ├─ ui/BandAppSetupCard.kt          cài app vòng tay bằng AstroBox
+│     │     ├─ ui/DirectBandCard.kt            "Kết nối vòng tay": log → key → tắt Mi Fitness → cài
+│     │     ├─ ui/BandAppSetupCard.kt          cách cũ: cài app vòng tay bằng AstroBox
 │     │     ├─ ui/BandMapCard.kt               phiên bản đồ + xem trước
 │     │     ├─ ui/NavigationTheme.kt
+│     │     ├─ mifit/                          kênh qua Mi Fitness, không cần AAR, không cần tắt Mi Fitness
+│     │     │  ├─ XmsApi.kt                    lệnh dịch vụ XMS + mã trạng thái
+│     │     │  ├─ XmsBinderApi.kt              bind + Binder/Parcel viết tay (IWearableInterface)
+│     │     │  └─ MiFitnessBandLink.kt         BandLink mặc định: nút → quyền → app đã cài → nghe tin
+│     │     ├─ direct/                         kết nối thẳng (không qua Mi Fitness)
+│     │     │  ├─ AuthKeyExtractor.kt          tìm key trong zip / gz / log Mi Fitness
+│     │     │  ├─ DirectBandConfig.kt          MAC + key (mã hoá bằng Android Keystore)
+│     │     │  ├─ Proto.kt                     protobuf tối giản
+│     │     │  ├─ WearCrypto.kt                KDF, AES-CCM (tự viết), AES-CTR
+│     │     │  ├─ WearFraming.kt               khung V2, CRC-16/ARC, tách khung
+│     │     │  ├─ WearPackets.kt               gói xác thực / quick app / truyền khối, gói Mass
+│     │     │  ├─ WearSession.kt               phiên: cấu hình, xác thực, ACK / gửi lại, chờ phản hồi
+│     │     │  ├─ WearTransports.kt            SppTransport, BleTransport
+│     │     │  ├─ RpkInstaller.kt              cài .rpk + DirectBandClient (danh sách, mở, nhắn tin)
+│     │     │  └─ DirectBandLink.kt            BandLink thật: chọn đường, nối lại, trạng thái
 │     │     └─ map/
 │     │        ├─ MapNavigationService.kt      dịch vụ nền: GPS → tuyến → khung → gửi
 │     │        ├─ MapSessionRepository.kt      trạng thái phiên cho giao diện
@@ -546,10 +733,10 @@ app/
 │     │        ├─ IndexedPng.kt                PNG 4-bit 16 màu
 │     │        ├─ BandProtocol.kt              giao thức JSON
 │     │        ├─ BandLink.kt                  interface + BandLinkState
-│     │        └─ BandAppPackage.kt            .rpk trong assets: lưu / chia sẻ; BandLinkMonitor
+│     │        └─ BandAppPackage.kt            .rpk trong assets; BandLinkMonitor; BandLinks (chọn link)
 │     ├─ xms/kotlin/…/map/BandLinkFactory.kt   kết nối thật (SDK Xiaomi)
-│     ├─ noxms/kotlin/…/map/BandLinkFactory.kt giả lập khi thiếu SDK
-│     └─ test/kotlin/…                         MapsNotificationParserTest, MapLogicTest
+│     ├─ noxms/kotlin/…/map/BandLinkFactory.kt khi thiếu AAR: dùng MiFitnessBandLink
+│     └─ test/kotlin/…                         MapsNotificationParserTest, MapLogicTest, direct/* (vòng tay giả lập)
 └─ band-app/                                   quick app Vela cho Mi Band 9
    ├─ package.json                             aiot-toolkit 2.0.5
    ├─ scripts/build.js                         tên gói, xuất chứng chỉ, icon, aiot build
@@ -573,7 +760,13 @@ app/
 | Ưu tiên chữ chỉ dẫn của Google Maps | Tên đường và chỉ dẫn chính xác hơn OSRM |
 | Tắt chế độ thông báo khi bản đồ đang chạy | Tránh rung đôi |
 | `src/xms` và `src/noxms` | Repo build được khi không có SDK độc quyền, có SDK thì tự dùng bản thật |
-| Đóng gói `.rpk` trong APK, cài bằng AstroBox | SDK Xiaomi không có lệnh cài app. AstroBox là cách cộng đồng dùng phổ biến nhất |
+| Kết nối thẳng làm đường chính | Chỉ cần một APK, giống BandNav / G Navigation. Đổi lại Mi Fitness phải tắt trong lúc dùng |
+| Lấy key từ log Mi Fitness | Người dùng không phải đăng nhập tài khoản Xiaomi vào app khác. Key không rời máy |
+| Tự viết protobuf và AES-CCM | Không thêm thư viện. Android không có sẵn CCM. Không chép mã AGPL |
+| SPP trước, BLE dự phòng | Gadgetbridge nối Band 9 bằng SPP, AstroBox bằng BLE FE95. Cả hai cùng khung V2. App nhớ cách đã chạy được |
+| Lấy fingerprint từ danh sách app của vòng tay | Không phải tự tính chữ ký `.rpk` |
+| Nhả kết nối khi rời tab | Kết nối thẳng giữ vòng tay độc quyền. Dịch vụ bản đồ và Mi Fitness cần dùng lại |
+| Giữ cách AstroBox + SDK làm phụ | Cho ai muốn giữ Mi Fitness chạy song song |
 | Kotlin + Compose trong tab Flutter | Theo yêu cầu viết bằng Kotlin, vẫn giữ thanh tab Flutter sẵn có |
 
 ## 27. Dịch vụ miễn phí đang dùng
@@ -584,18 +777,26 @@ app/
 | Nominatim (`nominatim.openstreetmap.org`) | Tìm toạ độ theo tên (dự phòng) | ≤ 1 yêu cầu/giây, có User-Agent riêng |
 | CARTO `dark_nolabels` | Nền bản đồ | Miễn phí cho dùng cá nhân, phi thương mại. Cache 14 ngày, ≤ 60 MB. Ghi công © OpenStreetMap © CARTO trên ảnh |
 | Google Maps | Link chia sẻ, chữ chỉ dẫn | Chỉ đọc link và thông báo trên máy, không gọi API của Google |
-| SDK xms-wearable 1.4 (Xiaomi) | Kênh điện thoại ↔ vòng tay qua Mi Fitness | Không phân phối lại. Mỗi nhà phát triển tự tải |
+| SDK xms-wearable 1.4 (Xiaomi) | Kênh điện thoại ↔ vòng tay qua Mi Fitness (chỉ cách cũ) | Không phân phối lại. Mỗi nhà phát triển tự tải |
+| Kết nối thẳng | Kênh điện thoại ↔ vòng tay | Không gọi dịch vụ mạng nào. Auth key chỉ ở trên máy |
 
 Nếu phát hành thương mại: cần xem lại điều khoản của CARTO và FOSSGIS, hoặc tự dựng máy chủ OSRM và ô bản đồ.
 
 ## 28. Giới hạn và trạng thái kiểm chứng
 
 **Đã kiểm chứng trên máy tính:**
-- 14/14 unit test qua;
-- build APK dev, trong đó có `assets/band/neuroloop-map.rpk`;
+- 49/49 unit test qua: luồng kết nối thẳng với vòng tay giả lập, kênh Mi Fitness với dịch vụ giả lập;
+- build APK dev, trong đó có `assets/band/neuroloop-map.rpk` và các quyền Bluetooth;
 - build `.rpk` bằng aiot-toolkit 2.0.5, ký bằng chứng chỉ keystore debug.
 
 **Chưa kiểm chứng trên thiết bị thật:**
+- **Kết nối thẳng với Mi Band 9 thật.** Vòng tay giả lập làm theo thông số cộng đồng, nhưng một số chi tiết chưa
+  được xác nhận trên máy thật:
+  - Band 9 nhận SPP hay chỉ nhận BLE;
+  - seq của khung DATA đầu tiên;
+  - vòng tay có nhận `.rpk` ký debug không;
+  - định dạng log của từng phiên bản Mi Fitness.
+- Theo Gadgetbridge, Band 9 bỏ tin gửi tới app đang mở trước khi có 20/6. App đã chờ `{"t":"hi"}` rồi mới gửi khung.
 - Kết nối qua Mi Fitness. Kênh interconnect có thể cần Xiaomi cấp phép, tuỳ phiên bản Mi Fitness.
 - Hiển thị ảnh từ `internal://files` trên Mi Band 9, giữ sáng màn hình, tốc độ gửi khung thực tế.
 - Định dạng thông báo Google Maps trên từng phiên bản.
@@ -605,8 +806,14 @@ Nếu phát hành thương mại: cần xem lại điều khoản của CARTO v�
 **Giới hạn đã biết:**
 - Tuyến trên vòng tay do OSRM vẽ qua các điểm của lộ trình Google, không phải polyline gốc của Google.
 - Xe máy tính tuyến như ô tô, vì OSRM không có hồ sơ xe máy.
-- Cài app lên vòng tay cần làm một lần bằng công cụ cộng đồng (AstroBox). Không có cách chính thức nào để APK tự cài.
-- Auth key đổi khi ghép đôi lại vòng tay.
+- Cài app lên vòng tay cần tạm buộc dừng Mi Fitness khoảng 1 phút. Chỉ chế độ dự phòng "Nối thẳng khi dẫn đường" mới
+  cần tắt Mi Fitness trong suốt lúc dẫn đường.
+- **Kênh Mi Fitness tự viết chưa thử trên máy thật.** Mã giao dịch và cách đóng gói Parcel suy ra từ thứ tự hàm AIDL mà
+  WatchSDK dựng lại. Nếu Mi Fitness đổi giao diện thì kênh này hỏng. Khi đó đặt file AAR chính thức (mục 13) hoặc bật nối
+  thẳng. MiWearBridge cho rằng Mi Fitness quốc tế có thể chặn app chưa được Xiaomi duyệt (bond); điều này chưa kiểm chứng.
+  Trên HyperOS, dịch vụ *Xiaomi Interconnectivity* có thể giữ Bluetooth; app không tự xử lý trường hợp này.
+- Auth key đổi khi ghép đôi lại vòng tay: phải xuất log và chọn lại file.
+- Đây không phải cách chính thức của Xiaomi. Bản cập nhật firmware có thể đổi giao thức.
 
 ---
 
@@ -623,4 +830,21 @@ Nếu phát hành thương mại: cần xem lại điều khoản của CARTO v�
 - [band9-quickapps](https://github.com/tdangeti9/band9-quickapps): cài `.rpk` qua AstroBox
 - [huami-token](https://github.com/argrento/huami-token) · [KlikBand Auth Key](https://github.com/ashafizullah/klikband/releases/tag/auth-key):
   lấy auth key
-- [Gadgetbridge: thiết bị Xiaomi](https://gadgetbridge.org/gadgets/wearables/xiaomi/)
+- [Gadgetbridge: thiết bị Xiaomi](https://gadgetbridge.org/gadgets/wearables/xiaomi/) ·
+  [#2991 key trong log Mi Fitness](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/2991) ·
+  [#7218](https://codeberg.org/Freeyourgadget/Gadgetbridge/issues/7218) /
+  [PR #7204](https://codeberg.org/Freeyourgadget/Gadgetbridge/pulls/7204) /
+  [PR #7250](https://codeberg.org/Freeyourgadget/Gadgetbridge/pulls/7250): nhắn tin với app trên vòng tay
+- [AstroBox-NG](https://github.com/AstralSightStudios): định nghĩa proto `wear*.proto`, luồng cài quick app (AGPL, chỉ tham khảo thông số)
+- [BandNav](https://minhngoc2512.github.io/bandnav/): quy trình người dùng "xuất log Mi Fitness → nối thẳng"
+- [OpenMemeBand](https://github.com/TouchTechClub/openmemeband) (MIT): companion mã nguồn mở cho Band 9/10, lấy key từ zip
+  log Mi Fitness, cài quick app qua SPP (20/1 → 22/0 loại 64 → 20/2); xác nhận vòng tay nhận `.rpk` ký chứng chỉ tự tạo
+- [WatchSDK](https://github.com/A5245/WatchSDK): dựng lại giao diện AIDL của dịch vụ `XMS_WEARABLE_SERVICE` (bind qua Mi Fitness)
+- [MiWearBridge](https://github.com/batareya16/MiWearBridge) · [Wearable-Debug](https://github.com/A5245/Wearable-Debug):
+  menu Debug ẩn của Mi Fitness, cơ chế "bond" (module Xposed, cần root; chỉ tham khảo)
+- Các app gửi qua Mi Fitness: [MiNavigateRing](https://github.com/1474282816/MiNavigateRing) ·
+  [mi-band9-gaodenav](https://github.com/1roundtrip/mi-band9-gaodenav) · [VelaWatchNav](https://github.com/liliuli808/VelaWatchNav) ·
+  [band-remote](https://github.com/Re-fanren/band-remote)
+- [Vela FAQ](https://iot.mi.com/vela/quickapp/zh/guide/other/faq.html): chữ ký app điện thoại phải trùng chữ ký `.rpk`; menu Debug "Install third app"
+- Thiết kế và kế hoạch: `docs/superpowers/specs/2026-12-21-miband-direct-link-design.md`,
+  `docs/superpowers/plans/2026-12-21-miband-direct-link.md`

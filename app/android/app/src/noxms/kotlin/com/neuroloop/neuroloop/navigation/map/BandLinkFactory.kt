@@ -1,18 +1,16 @@
 package com.neuroloop.neuroloop.navigation.map
 
 import android.content.Context
+import com.neuroloop.neuroloop.navigation.mifit.MiFitnessBandLink
+import com.neuroloop.neuroloop.navigation.mifit.XmsBinderApi
 
 /**
- * Dùng khi chưa có `android/app/libs/xms-wearable-lib_1.4_release.aar`.
- * App vẫn chạy: tab Navi hiện ảnh xem trước và báo thiếu SDK.
+ * Khi không có `android/app/libs/xms-wearable-lib_1.4_release.aar`: tự gọi dịch vụ XMS của Mi Fitness
+ * bằng Binder (cùng kênh với SDK chính thức) — vẫn gửi bản đồ được, Mi Fitness vẫn chạy bình thường.
  */
 object BandLinkFactory {
-    fun create(context: Context): BandLink = object : BandLink {
-        override val sdkAvailable = false
-        override fun connect(onState: (BandLinkState, String?) -> Unit) = onState(BandLinkState.SDK_MISSING, null)
-        override fun setOnMessage(handler: (String) -> Unit) = Unit
-        override suspend fun send(text: String) = false
-        override fun launchWearApp() = Unit
-        override fun close() = Unit
+    fun create(context: Context): BandLink {
+        val app = context.applicationContext
+        return MiFitnessBandLink(openApi = { onLost -> XmsBinderApi.open(app, onLost) })
     }
 }

@@ -8,6 +8,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.neuroloop.neuroloop.navigation.direct.DirectBandConfig
+import com.neuroloop.neuroloop.navigation.direct.DirectBandLink
+import com.neuroloop.neuroloop.navigation.direct.InstallOutcome
+import com.neuroloop.neuroloop.navigation.mifit.MiFitnessControl
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 
@@ -29,6 +35,12 @@ object BandAppPackage {
         true
     } catch (_: IOException) {
         false
+    }
+
+    fun readBundled(context: Context): ByteArray? = try {
+        context.assets.open(ASSET).use { it.readBytes() }
+    } catch (_: IOException) {
+        null
     }
 
     /** Tên file có kèm tên gói để khỏi nhầm bản dev / prod. */
@@ -105,14 +117,74 @@ object BandLinkMonitor {
     private var link: BandLink? = null
 
     fun check(context: Context) {
+        if (installing) return // đang cài bằng kết nối thẳng tạm thời
         if (MapSessionRepository.isRunning) return // dịch vụ đang giữ kết nối riêng
         link?.close()
-        link = BandLinkFactory.create(context.applicationContext).also { l ->
+        link = BandLinks.create(context.applicationContext).also { l ->
             l.connect { state, detail -> MapSessionRepository.link(state, detail) }
         }
+    }
+
+    @Volatile
+    private var installing = false
+
+    /** Nhả kết nối (kết nối thẳng giữ vòng tay độc quyền — dịch vụ bản đồ cần nó). */
+    fun release() {
+        if (installing) return
+        link?.close()
+        link = null
     }
 
     fun launchWearApp() {
         link?.launchWearApp()
     }
+
+    /**
+     * Cài app bản đồ (file .rpk đóng gói sẵn) bằng một phiên kết nối thẳng TẠM THỜI.
+     * Chỉ lúc này Mi Fitness mới phải tạm tắt; cài xong nhả vòng tay để Mi Fitness nối lại.
+     */
+    suspend fun installBandApp(
+        context: Context,
+        onStatus: (String) -> Unit,
+        onProgress: (Int) -> Unit,
+    ): InstallOutcome {
+        val rpk = BandAppPackage.readBundled(context) ?: return InstallOutcome.Failed("APK không kèm file .rpk")
+        if (!DirectBandConfig.isConfigured(context)) return InstallOutcome.Failed("Chưa có auth key — chọn file log trước")
+        MiFitnessControl.tryStopBackground(context)
+        installing = true
+        link?.close()
+        link = null
+        val direct = DirectBandLink(context.applicationContext)
+        return try {
+            val reached = CompletableDeferred<Pair<BandLinkState, String?>>()
+            direct.connect { state, detail ->
+                onStatus(detail ?: state.label)
+                if (state != BandLinkState.CONNECTING) reached.complete(state to detail)
+            }
+            val (state, detail) = withTimeoutOrNull(120_000) { reached.await() }
+                ?: return InstallOutcome.Failed("Không nối được vòng tay (hết thời gian)")
+            if (state != BandLinkState.READY && state != BandLinkState.APP_NOT_INSTALLED) {
+                return InstallOutcome.Failed(detail ?: state.label, bandBusy = state == BandLinkState.BAND_BUSY)
+            }
+            onStatus("Đang cài app bản đồ lên vòng tay…")
+            direct.installApp(rpk, onProgress)
+        } finally {
+            direct.close()
+            installing = false
+        }
+    }
+}
+
+/**
+ * Chọn kênh tới vòng tay:
+ * - mặc định: qua Mi Fitness (SDK chính thức nếu có file AAR, không thì tự gọi dịch vụ XMS) — không cần tắt Mi Fitness;
+ * - kết nối thẳng: chỉ khi người dùng bật "Nối thẳng khi dẫn đường" (Mi Fitness phải tắt).
+ */
+object BandLinks {
+    fun create(context: Context): BandLink =
+        if (DirectBandConfig.isConfigured(context) && DirectBandConfig.useDirectLink(context)) {
+            DirectBandLink(context.applicationContext)
+        } else {
+            BandLinkFactory.create(context.applicationContext)
+        }
 }
