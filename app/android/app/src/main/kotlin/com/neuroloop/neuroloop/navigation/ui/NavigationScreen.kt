@@ -171,6 +171,8 @@ fun NavigationScreen(activity: Activity) {
     var directBusy by remember { mutableStateOf<String?>(null) }
     var installProgress by remember { mutableStateOf<Int?>(null) }
     var showAlternative by remember { mutableStateOf(false) }
+    // Màn "Tùy chỉnh giao diện" màn hình Mi Band (thay cả tab khi mở)
+    var showDisplaySettings by remember { mutableStateOf(false) }
     var useDirectLink by remember { mutableStateOf(DirectBandConfig.useDirectLink(activity)) }
     var waitingForceStop by remember { mutableStateOf(false) }
     var installRequested by remember { mutableStateOf(false) }
@@ -275,6 +277,17 @@ fun NavigationScreen(activity: Activity) {
         if (waitingForceStop) runInstall()
     }
 
+    if (showDisplaySettings) {
+        BandDisplayScreen(
+            state = mapState,
+            onBack = { showDisplaySettings = false },
+            onChange = MapSessionRepository::setDisplay,
+            onThemeChange = MapSessionRepository::setThemeMode,
+            onReset = MapSessionRepository::resetDisplay,
+        )
+        return
+    }
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -282,6 +295,14 @@ fun NavigationScreen(activity: Activity) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { Header() }
+            if (mapState.running) item {
+                LiveMapCard(
+                    state = mapState,
+                    onStop = { MapNavigationService.stop(activity) },
+                    onLaunchOnBand = { MapNavigationService.launchOnBand(activity) },
+                    onCustomize = { showDisplaySettings = true },
+                )
+            }
             item {
                 PermissionCard(
                     permissions = permissions,
@@ -381,6 +402,8 @@ fun NavigationScreen(activity: Activity) {
                     state = mapState,
                     onStop = { MapNavigationService.stop(activity) },
                     onShowTilesChange = MapSessionRepository::setShowMapTiles,
+                    onThemeChange = MapSessionRepository::setThemeMode,
+                    onCustomize = { showDisplaySettings = true },
                     onOpenMapsChange = MapSessionRepository::setOpenGoogleMaps,
                     onAutoStartChange = MapSessionRepository::setAutoStartOnShare,
                 )

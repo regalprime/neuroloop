@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.max
@@ -52,6 +53,7 @@ class MapNavigationService : Service() {
     companion object {
         private const val ACTION_START = "com.neuroloop.neuroloop.map.START"
         private const val ACTION_STOP = "com.neuroloop.neuroloop.map.STOP"
+        private const val ACTION_LAUNCH_BAND = "com.neuroloop.neuroloop.map.LAUNCH_BAND"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_ADDRESS = "address"
         private const val EXTRA_URL = "url"
@@ -64,7 +66,6 @@ class MapNavigationService : Service() {
         private const val MIN_FRAME_INTERVAL_MS = 1_500L
         private const val ACK_TIMEOUT_MS = 8_000L
         private const val IDLE_REFRESH_MS = 10_000L
-        private val ALERT_THRESHOLDS = intArrayOf(500, 200, 100, 50)
         /** Lúc bắt đầu: điểm xuất phát của lộ trình chia sẻ ở gần → coi như đã ở đó. */
         private const val START_STOP_RADIUS = 150.0
         private const val PASSED_STOP_RADIUS = 60.0
@@ -78,6 +79,12 @@ class MapNavigationService : Service() {
                 .putExtra(EXTRA_QUERY, route.navigationQuery)
                 .putExtra(EXTRA_MODE, mode.name)
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        /** Mở lại app trên vòng tay (sau khi người dùng đã thoát). Chỉ có tác dụng khi đang dẫn đường. */
+        fun launchOnBand(context: Context) {
+            if (!MapSessionRepository.isRunning) return
+            context.startService(Intent(context, MapNavigationService::class.java).setAction(ACTION_LAUNCH_BAND))
         }
 
         fun stop(context: Context) {
@@ -94,7 +101,10 @@ class MapNavigationService : Service() {
 
     private lateinit var link: BandLink
     private lateinit var tiles: TileCache
-    private val renderer = BandFrameRenderer()
+    private val bandRenderer = NavMapRenderer(NavMapRenderer.Layout.BAND)
+    private lateinit var phoneRenderer: NavMapRenderer
+    /** Mỗi phiên dẫn đường tự mở app trên vòng tay đúng một lần; người dùng thoát thì thôi. */
+    @Volatile private var presence = BandAppPresence()
     private var wakeLock: PowerManager.WakeLock? = null
     private var locationManager: LocationManager? = null
 
@@ -114,12 +124,16 @@ class MapNavigationService : Service() {
     private var frameId = 0
     private var lastSendAt = 0L
     private var lastSignature: String? = null
+    private var lastPhoneAt = 0L
+    private var lastPhoneSignature: String? = null
+    @Volatile private var phoneTilesLoading = false
     private var offRouteCount = 0
     private var lastRouteAt = 0L
     private var routing = false
     private var arrivedAt = 0L
-    private var lastAlertKey: String? = null
-    private var lastAlertBucket = -1
+    private val alerter = TurnAlerter()
+    /** Giá trị "giữ sáng" đã gửi cho app vòng tay (null = chưa gửi / app vừa mở lại). */
+    @Volatile private var sentKeepScreen: Boolean? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -128,6 +142,10 @@ class MapNavigationService : Service() {
         NavigationRepository.init(applicationContext)
         MapSessionRepository.init(applicationContext)
         tiles = TileCache(applicationContext)
+        phoneRenderer = NavMapRenderer(
+            NavMapRenderer.Layout.phone(resources.displayMetrics.widthPixels.coerceIn(360, 1080)),
+            buffers = 2, // giao diện còn đang vẽ ảnh trước khi dịch vụ vẽ ảnh sau
+        )
         BandLinkMonitor.release() // kết nối thẳng chỉ cho một phiên: nhường cho dịch vụ
         link = BandLinks.create(applicationContext)
         link.setOnMessage(::onBandMessage)
@@ -137,7 +155,8 @@ class MapNavigationService : Service() {
             if (linkReady) {
                 forceFrame = true
                 awaitingAck = -1
-                link.launchWearApp()
+                // Trước đây mỗi lần kết nối lại đều mở app → người dùng thoát xong app lại bật lên.
+                if (presence.onLinkReady()) link.launchWearApp()
             }
         }
     }
@@ -145,6 +164,18 @@ class MapNavigationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopSelf()
+            return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_LAUNCH_BAND) {
+            if (session == null) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            presence.onManualLaunch()
+            MapSessionRepository.bandAppOpen(null)
+            forceFrame = true
+            awaitingAck = -1
+            if (linkReady) link.launchWearApp()
             return START_NOT_STICKY
         }
         startInForeground()
@@ -167,6 +198,9 @@ class MapNavigationService : Service() {
         acquireWakeLock()
         startLocationUpdates()
         session?.cancel()
+        // Phiên mới (tuyến mới) → được mở app trên vòng tay lại một lần
+        presence = BandAppPresence()
+        if (linkReady && presence.onLinkReady()) link.launchWearApp()
         session = scope.launch { runSession(shared) }
         return START_NOT_STICKY
     }
@@ -246,10 +280,12 @@ class MapNavigationService : Service() {
         frameId = 0
         lastSendAt = 0
         lastSignature = null
+        lastPhoneSignature = null
+        lastPhoneAt = 0
         offRouteCount = 0
         arrivedAt = 0
-        lastAlertKey = null
-        lastAlertBucket = -1
+        alerter.reset()
+        sentKeepScreen = null
         forceFrame = true
         awaitingAck = -1
     }
@@ -319,7 +355,7 @@ class MapNavigationService : Service() {
                 instruction = MapSessionRepository.state.value.destinationTitle ?: ""
                 if (arrivedAt == 0L) {
                     arrivedAt = now
-                    sendBuzz(long = true)
+                    if (MapSessionRepository.state.value.display.vibration != VibrationMode.OFF) sendBuzz(long = true)
                     status("Đã đến nơi")
                 }
             }
@@ -340,37 +376,44 @@ class MapNavigationService : Service() {
 
         if (!arrived) maybeAlert(maneuver, instruction, distanceMeters)
 
-        // ---- có cần khung mới không?
-        val signature = listOf(
-            (pos.lat * 50_000).roundToInt(), (pos.lng * 50_000).roundToInt(),
-            (heading / 5).roundToInt(), distanceText, instruction,
-        ).joinToString("|")
-        val since = now - lastSendAt
-        val waitingAck = awaitingAck >= 0 && since < ACK_TIMEOUT_MS
-        val due = forceFrame || signature != lastSignature || since > IDLE_REFRESH_MS
-        if (!due || since < MIN_FRAME_INTERVAL_MS || waitingAck) return
-        if (!linkReady && since < 2_500 && !forceFrame) return
-
-        // ---- vẽ
+        // ---- dữ liệu chung cho bản đồ điện thoại và vòng tay
+        val settings = MapSessionRepository.state.value
+        val theme = settings.themeMode.resolve(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+        val showTiles = settings.showMapTiles
         val zoom = when {
             mode == TravelMode.WALKING -> 17
             loc.hasSpeed() && loc.speed > 16f -> 15
             else -> 16
         }
-        val showTiles = MapSessionRepository.state.value.showMapTiles
-        if (showTiles) withContext(Dispatchers.IO) { tiles.ensure(BandFrameRenderer.tilesFor(pos, zoom)) }
+        val speedKmh = if (loc.hasSpeed() && loc.speed > 0.8f) (loc.speed * 3.6f).roundToInt() else null
+        // "Sau đó": lần rẽ kế tiếp nữa cách lần rẽ sắp tới < 250 m (chỉ biết khi dùng chỉ dẫn OSRM)
+        val thenManeuver = if (google == null && !arrived) {
+            st.nextStep?.let { next ->
+                val after = r.steps.getOrNull(r.steps.indexOf(next) + 1)
+                after?.takeIf { r.cumulative[it.index] - r.cumulative[next.index] < 250 }?.maneuver
+            }
+        } else null
+        val avgSpeed = max(r.distance / max(r.duration, 1.0), 1.0)
+        val remainingSec = st.remaining / avgSpeed
+        val eta = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now + (remainingSec * 1000).toLong()))
+        val display = settings.display
+        val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now))
+        // Tiến độ tới chỗ rẽ: phần đã đi của đoạn từ chỗ rẽ trước tới chỗ rẽ kế tiếp
+        val turnProgress = st.nextStep?.let { next ->
+            val idx = r.steps.indexOf(next)
+            val start = if (idx > 0) r.cumulative[r.steps[idx - 1].index] else 0.0
+            val len = r.cumulative[next.index] - start
+            if (len > 1) (1.0 - st.distanceToNextStep / len).toFloat().coerceIn(0f, 1f) else null
+        } ?: if (r.length > 1) (st.along / r.length).toFloat().coerceIn(0f, 1f) else null
 
         val ahead = ArrayList<LatLng>()
         ahead += st.snapped
-        val limitAlong = st.along + 2_000
+        val limitAlong = st.along + 3_000
         var i = st.segment + 1
         while (i < r.points.size && r.cumulative[i] <= limitAlong) ahead += r.points[i++]
         if (i < r.points.size) ahead += r.points[i]
 
-        val eta = SimpleDateFormat("HH:mm", Locale.getDefault()).format(
-            Date(now + (st.remaining / max(r.distance / max(r.duration, 1.0), 1.0) * 1000).toLong())
-        )
-        val frame = BandFrameRenderer.Frame(
+        fun frame(style: TileStyle, shown: BandDisplaySettings) = NavMapRenderer.Frame(
             position = pos,
             bearing = heading,
             zoom = zoom,
@@ -381,17 +424,74 @@ class MapNavigationService : Service() {
             maneuver = maneuver,
             distanceText = distanceText,
             instruction = instruction,
-            footer = "${Geo.formatDistance(st.remaining)} · $eta",
-            tile = if (showTiles) tiles::cached else null,
+            thenManeuver = thenManeuver,
+            durationText = if (arrived) "Đã đến nơi" else NavText.duration(remainingSec),
+            detailText = "${Geo.formatDistance(st.remaining)} · $eta",
+            speedKmh = speedKmh,
+            theme = theme,
+            tile = if (showTiles && shown.style == BandDisplayStyle.MAP) tiles.provider(style) else null,
+            display = shown,
+            clockText = clock,
+            turnProgress = turnProgress,
         )
+        // Điện thoại luôn hiện bản đồ đầy đủ (đồng hồ điện thoại đã có giờ)
+        val phoneDisplay = BandDisplaySettings(style = BandDisplayStyle.MAP, showClock = false)
+
+        val signature = listOf(
+            (pos.lat * 50_000).roundToInt(), (pos.lng * 50_000).roundToInt(),
+            (heading / 5).roundToInt(), distanceText, instruction, theme, showTiles, thenManeuver,
+        ).joinToString("|")
+        // Khung vòng tay còn phụ thuộc kiểu hiển thị, giờ, tốc độ (kiểu Chữ / HUD hiện số lớn)
+        val bandSignature = listOf(
+            signature, display,
+            if (display.showClock) clock else "",
+            if (display.showSpeed) speedKmh else "",
+            if (display.style != BandDisplayStyle.MAP) turnProgress?.let { (it * 20).roundToInt() } else "",
+        ).joinToString("|")
+
+        // ---- bản đồ trên điện thoại: đủ màu, có tên đường, vẽ lại tối đa ~1 lần/giây
+        val phoneStyle = theme.tileStyle(labels = true, retina = phoneRenderer.layout.scale > 1.5f)
+        val phoneSignature = "$signature|$speedKmh"
+        if (forceFrame || (phoneSignature != lastPhoneSignature && now - lastPhoneAt > 900) || now - lastPhoneAt > 5_000) {
+            if (showTiles && !phoneTilesLoading) {
+                phoneTilesLoading = true
+                val tilesNeeded = NavMapRenderer.tilesFor(pos, zoom, phoneRenderer.layout)
+                scope.launch(Dispatchers.IO) {
+                    try {
+                        tiles.ensure(phoneStyle, tilesNeeded)
+                    } finally {
+                        phoneTilesLoading = false
+                    }
+                }
+            }
+            MapSessionRepository.phoneMap(phoneRenderer.render(frame(phoneStyle, phoneDisplay)))
+            lastPhoneSignature = phoneSignature
+            lastPhoneAt = now
+        }
+
+        // ---- khung cho vòng tay: có cần khung mới không?
+        val since = now - lastSendAt
+        val waitingAck = awaitingAck >= 0 && since < ACK_TIMEOUT_MS
+        val due = forceFrame || bandSignature != lastSignature || since > IDLE_REFRESH_MS
+        if (!due || since < MIN_FRAME_INTERVAL_MS || waitingAck) return
+        if (!linkReady && since < 2_500 && !forceFrame) return
+
+        val bandStyle = theme.tileStyle(labels = false)
+        if (showTiles && display.style == BandDisplayStyle.MAP) withContext(Dispatchers.IO) {
+            tiles.ensure(bandStyle, NavMapRenderer.tilesFor(pos, zoom, bandRenderer.layout))
+        }
         val started = System.currentTimeMillis()
-        val png = renderer.encodePng(frame)
+        val png = bandRenderer.encodePng(frame(bandStyle, display))
         BitmapFactory.decodeByteArray(png, 0, png.size)?.let { MapSessionRepository.preview(it) }
 
-        lastSignature = signature
+        lastSignature = bandSignature
         lastSendAt = now
         forceFrame = false
-        if (!linkReady) return
+        // Người dùng đã thoát app trên vòng tay → chỉ cập nhật điện thoại, không gửi, không tự mở lại
+        if (!linkReady || !presence.shouldSendFrames) return
+        if (sentKeepScreen != display.keepScreenOn && link.send(BandProtocol.config(display.keepScreenOn))) {
+            sentKeepScreen = display.keepScreenOn
+        }
 
         val id = ++frameId
         var ok = true
@@ -418,44 +518,54 @@ class MapNavigationService : Service() {
         }
     }
 
-    /** Rung vòng tay khi sang bước mới hoặc vượt mốc 500/200/100/50 m. */
+    /** Rung vòng tay theo tuỳ chọn Rung (Tắt / Khi sắp rẽ / Mọi mốc). */
     private suspend fun maybeAlert(maneuver: Maneuver, instruction: String, meters: Int?) {
         val key = maneuver.name + "|" + instruction.lowercase()
-        val bucket = meters?.let { d -> ALERT_THRESHOLDS.count { d <= it } } ?: 0
-        val alert = when {
-            key != lastAlertKey -> {
-                val first = lastAlertKey == null
-                lastAlertKey = key
-                lastAlertBucket = bucket
-                !first || bucket > 0
-            }
-            bucket > lastAlertBucket -> {
-                lastAlertBucket = bucket
-                true
-            }
-            else -> false
+        val mode = MapSessionRepository.state.value.display.vibration
+        when (alerter.update(key, meters, mode)) {
+            TurnAlerter.Buzz.SHORT -> sendBuzz(long = false)
+            TurnAlerter.Buzz.LONG -> sendBuzz(long = true)
+            null -> Unit
         }
-        if (alert) sendBuzz(long = bucket >= ALERT_THRESHOLDS.size)
     }
 
     private suspend fun sendBuzz(long: Boolean) {
-        if (linkReady) link.send(BandProtocol.buzz(long))
+        if (linkReady && presence.shouldSendFrames) link.send(BandProtocol.buzz(long))
     }
 
     private fun onBandMessage(text: String) {
         when (val msg = BandProtocol.parse(text)) {
             BandProtocol.Incoming.Hello -> {
+                presence.onHello()
+                sentKeepScreen = null // app vừa mở lại → gửi lại cài đặt màn hình
+                MapSessionRepository.bandAppOpen(true)
                 forceFrame = true
                 awaitingAck = -1
             }
-            is BandProtocol.Incoming.Ack -> if (msg.id == awaitingAck) awaitingAck = -1
+            BandProtocol.Incoming.Bye -> {
+                presence.onBye()
+                MapSessionRepository.bandAppOpen(false)
+                awaitingAck = -1
+            }
+            is BandProtocol.Incoming.Ack -> {
+                if (presence.isOpen == null) {
+                    presence.onHello()
+                    MapSessionRepository.bandAppOpen(true)
+                }
+                if (msg.id == awaitingAck) awaitingAck = -1
+            }
+            BandProtocol.Incoming.Stop -> {
+                presence.onBye()
+                MapSessionRepository.bandAppOpen(false)
+                stopSelf()
+            }
             BandProtocol.Incoming.Unknown -> Unit
         }
     }
 
     private fun status(text: String) {
         MapSessionRepository.status(text)
-        if (linkReady && MapSessionRepository.state.value.framesSent == 0) {
+        if (linkReady && presence.shouldSendFrames && MapSessionRepository.state.value.framesSent == 0) {
             scope.launch { link.send(BandProtocol.message(text)) }
         }
         updateNotification(text)

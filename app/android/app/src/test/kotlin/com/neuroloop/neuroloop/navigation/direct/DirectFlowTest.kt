@@ -282,7 +282,8 @@ class DirectFlowTest {
         assumeTrue("chưa build band-app", rpk != null)
         val info = RpkManifest.read(rpk!!.readBytes())!!
         assertTrue(info.packageName.startsWith("com.neuroloop.neuroloop"))
-        assertEquals(1L, info.versionCode)
+        val src = org.json.JSONObject(File("../../band-app/src/manifest.json").readText())
+        assertEquals(src.getLong("versionCode"), info.versionCode)
         assertNull(RpkManifest.read(byteArrayOf(1, 2, 3)))
     }
 }

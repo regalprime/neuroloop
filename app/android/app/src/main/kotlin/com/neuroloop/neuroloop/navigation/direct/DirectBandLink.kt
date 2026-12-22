@@ -47,6 +47,11 @@ class DirectBandLink(context: Context) : BandLink {
         BandAppPackage.readBundled(this.context)?.let { RpkManifest.read(it)?.packageName } ?: this.context.packageName
     }
 
+    /** versionCode của app vòng tay đóng gói trong APK (để nhắc cập nhật bản cũ). */
+    private val bundledVersion: Long by lazy {
+        BandAppPackage.readBundled(this.context)?.let { RpkManifest.read(it)?.versionCode } ?: 0L
+    }
+
     override val sdkAvailable = true
 
     override fun connect(onState: (BandLinkState, String?) -> Unit) {
@@ -201,6 +206,8 @@ class DirectBandLink(context: Context) : BandLink {
         }
         if (app == null) {
             state(BandLinkState.APP_NOT_INSTALLED, "Đã nối vòng tay (${s.kind}). Bấm \"Cài app lên vòng tay\".")
+        } else if (app.versionCode in 1 until bundledVersion) {
+            state(BandLinkState.READY, "Nối thẳng qua ${s.kind} · có bản mới của app trên vòng tay — bấm \"Cập nhật app trên Mi Band\"")
         } else {
             state(BandLinkState.READY, "Nối thẳng qua ${s.kind}")
         }

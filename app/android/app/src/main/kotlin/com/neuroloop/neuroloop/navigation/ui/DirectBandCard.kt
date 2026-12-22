@@ -98,6 +98,8 @@ fun DirectBandCard(
                 ready -> {
                     Text("App NeuroLoop Map đã có trên Mi Band ✓", color = Color(0xFF2E7D32))
                     Button(onClick = onLaunch, modifier = Modifier.fillMaxWidth()) { Text("Mở app trên Mi Band") }
+                    // App bản cũ trên vòng tay chưa có nút thoát → cài đè bản mới đóng gói trong APK
+                    TextButton(onClick = onInstall, enabled = rpkBundled) { Text("Cập nhật app trên Mi Band") }
                 }
 
                 band == null -> {

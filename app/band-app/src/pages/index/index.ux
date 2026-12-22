@@ -1,16 +1,35 @@
 <!--
   Màn hình bản đồ trên Mi Band 9.
-  Vela không có <canvas> → điện thoại vẽ sẵn ảnh PNG 192×490, gửi theo khúc base64 qua Mi Fitness;
+  Điện thoại vẽ sẵn ảnh PNG 192×490 kiểu Google Maps, gửi theo khúc base64 qua Mi Fitness;
   ở đây chỉ ghép khúc, ghi file và hiển thị. Giao thức: xem BandProtocol.kt phía điện thoại.
+
+  Thoát app (Mi Band 9 không có nút bấm):
+   - vuốt sang phải, hoặc
+   - chạm vào màn hình → hiện nút "Thoát" / "Dừng dẫn đường".
+  Khi thoát, app báo {"t":"bye"} để điện thoại ngừng gửi và KHÔNG tự mở lại app.
 -->
 <template>
-  <div class="page">
+  <stack class="page" onswipe="onSwipe" onclick="onTap">
     <image if="{{ img }}" class="frame" src="{{ img }}" oncomplete="onImgOk" onerror="onImgErr"></image>
     <div if="{{ !img }}" class="wait">
       <text class="title">NeuroLoop</text>
       <text class="msg">{{ msg }}</text>
+      <text class="hint">Chạm để thoát · vuốt phải để quay lại</text>
     </div>
-  </div>
+    <div if="{{ menu }}" class="menu">
+      <text class="menu-title">Bản đồ NeuroLoop</text>
+      <div class="btn btn-exit" onclick="onExit">
+        <text class="btn-text">Thoát</text>
+      </div>
+      <div class="btn btn-stop" onclick="onStopNav">
+        <text class="btn-text">Dừng dẫn đường</text>
+      </div>
+      <div class="btn btn-back" onclick="onCloseMenu">
+        <text class="btn-text-dark">Tiếp tục xem</text>
+      </div>
+      <text class="menu-hint">Thoát: điện thoại vẫn dẫn đường, mở lại app bất cứ lúc nào</text>
+    </div>
+  </stack>
 </template>
 
 <style>
@@ -18,28 +37,80 @@
     width: 192px;
     height: 490px;
     background-color: #000000;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
   }
   .frame {
     width: 192px;
     height: 490px;
   }
   .wait {
+    width: 192px;
+    height: 490px;
     flex-direction: column;
+    justify-content: center;
     align-items: center;
     padding: 12px;
   }
   .title {
     font-size: 28px;
-    color: #00e5ff;
+    color: #8ab4f8;
     margin-bottom: 16px;
   }
   .msg {
     width: 172px;
     font-size: 20px;
     color: #ffffff;
+    text-align: center;
+  }
+  .hint {
+    width: 172px;
+    margin-top: 24px;
+    font-size: 15px;
+    color: #9aa0a6;
+    text-align: center;
+  }
+  .menu {
+    width: 192px;
+    height: 490px;
+    background-color: rgba(0, 0, 0, 0.88);
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+  .menu-title {
+    font-size: 20px;
+    color: #ffffff;
+    margin-bottom: 18px;
+  }
+  .btn {
+    width: 172px;
+    height: 60px;
+    border-radius: 30px;
+    margin-bottom: 12px;
+    justify-content: center;
+    align-items: center;
+  }
+  .btn-exit {
+    background-color: #1a73e8;
+  }
+  .btn-stop {
+    background-color: #d93025;
+  }
+  .btn-back {
+    background-color: #e8eaed;
+  }
+  .btn-text {
+    font-size: 20px;
+    color: #ffffff;
+  }
+  .btn-text-dark {
+    font-size: 20px;
+    color: #202124;
+  }
+  .menu-hint {
+    width: 172px;
+    margin-top: 6px;
+    font-size: 14px;
+    color: #9aa0a6;
     text-align: center;
   }
 </style>
@@ -49,14 +120,18 @@ const interconnect = require('@system.interconnect')
 const file = require('@system.file')
 const vibrator = require('@system.vibrator')
 const brightness = require('@system.brightness')
+const app = require('@system.app')
+const router = require('@system.router')
 const base64 = require('../../common/base64.js')
 
 const FILE_PREFIX = 'internal://files/nl_map_'
+const MENU_TIMEOUT_MS = 6000
 
 export default {
   data: {
     img: '',
-    msg: 'Đang chờ điện thoại…'
+    msg: 'Đang chờ điện thoại…',
+    menu: false
   },
 
   onInit() {
@@ -65,6 +140,10 @@ export default {
     this.got = 0
     this.shownId = -1
     this.oldUri = ''
+    this.ignoreTapUntil = 0
+    this.menuTimer = null
+    this.exiting = false
+    this.keepOn = true // điện thoại có thể tắt qua tin {"t":"cfg","keep":false}
     this.cleanupFiles()
 
     this.conn = interconnect.instance()
@@ -76,23 +155,95 @@ export default {
     this.conn.onerror = () => {
       if (!this.img) this.msg = 'Chưa kết nối được app NeuroLoop trên điện thoại'
     }
-    this.keepScreen(true)
+    this.keepScreen(this.keepOn)
     this.sayHi()
   },
 
   onShow() {
-    this.keepScreen(true)
+    this.keepScreen(this.keepOn)
     this.sayHi()
   },
 
   onHide() {
+    // Ra khỏi app (vuốt về, tắt màn hình…) → báo điện thoại ngừng gửi; mở lại sẽ gửi "hi"
     this.keepScreen(false)
+    this.sayBye()
   },
 
   onDestroy() {
     this.keepScreen(false)
+    this.sayBye()
+    this.clearMenuTimer()
     this.cleanupFiles()
   },
+
+  // ------------------------------------------------------------ thoát app
+
+  onSwipe(evt) {
+    if (evt && evt.direction === 'right') this.exitApp()
+  },
+
+  onTap() {
+    if (Date.now() < this.ignoreTapUntil) return
+    if (this.menu) return
+    this.menu = true
+    this.clearMenuTimer()
+    this.menuTimer = setTimeout(() => {
+      this.menu = false
+      this.menuTimer = null
+    }, MENU_TIMEOUT_MS)
+  },
+
+  onCloseMenu(evt) {
+    this.swallow(evt)
+    this.menu = false
+    this.clearMenuTimer()
+  },
+
+  onExit(evt) {
+    this.swallow(evt)
+    this.exitApp()
+  },
+
+  onStopNav(evt) {
+    this.swallow(evt)
+    this.send({ t: 'stop' })
+    // Cho tin "stop" kịp đi trước khi thoát
+    setTimeout(() => this.exitApp(), 300)
+  },
+
+  /** Nút nằm trong vùng chạm của cả màn hình: chặn chạm lan ra ngoài mở lại menu. */
+  swallow(evt) {
+    this.ignoreTapUntil = Date.now() + 400
+    try {
+      if (evt && evt.stopPropagation) evt.stopPropagation()
+    } catch (e) {}
+  },
+
+  clearMenuTimer() {
+    if (this.menuTimer) {
+      clearTimeout(this.menuTimer)
+      this.menuTimer = null
+    }
+  },
+
+  exitApp() {
+    if (this.exiting) return
+    this.exiting = true
+    this.menu = false
+    this.clearMenuTimer()
+    this.keepScreen(false)
+    this.sayBye()
+    try {
+      app.terminate()
+      return
+    } catch (e) {}
+    try {
+      router.back()
+    } catch (e) {}
+  },
+
+  // ------------------------------------------------------------ kết nối điện thoại
 
   keepScreen(on) {
     try {
@@ -107,9 +258,13 @@ export default {
   },
 
   sayHi() {
+    this.exiting = false
     this.send({ t: 'hi' })
   },
 
+  sayBye() {
+    this.send({ t: 'bye' })
+  },
   onMessage(event) {
     let d = event && event.data !== undefined ? event.data : event
     if (typeof d === 'string') {
@@ -127,12 +282,17 @@ export default {
       try {
         vibrator.vibrate({ mode: d.m === 'long' ? 'long' : 'short' })
       } catch (e) {}
+    } else if (d.t === 'cfg') {
+      this.keepOn = d.keep !== false
+      this.keepScreen(this.keepOn)
     } else if (d.t === 'msg') {
       if (!this.img) this.msg = d.s
     } else if (d.t === 'end') {
       this.img = ''
       this.msg = 'Đã kết thúc dẫn đường'
       this.cleanupFiles()
+      // Hết dẫn đường → tự thoát sau vài giây, không để app treo trên màn hình
+      setTimeout(() => this.exitApp(), 5000)
     }
   },
 

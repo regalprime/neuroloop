@@ -18,6 +18,7 @@
   [7. Chia sẻ từ Google Maps](#7-dùng-hằng-ngày-chia-sẻ-từ-google-maps) ·
   [8. Dùng trong tab Navi](#8-dùng-trong-tab-navi) ·
   [9. Màn hình vòng tay](#9-màn-hình-trên-vòng-tay) ·
+  [9b. Tùy chỉnh giao diện](#9b-tùy-chỉnh-giao-diện-vòng-tay-chữ--bản-đồ--hud) ·
   [10. Tuỳ chọn](#10-các-tuỳ-chọn) ·
   [11. Xử lý sự cố](#11-xử-lý-sự-cố)
 - **Phần III — Nhà phát triển**
@@ -206,37 +207,88 @@ Thẻ bản đồ ghi rõ nguồn: *"Theo lộ trình Google Maps · N điểm"*
 | **Bắt đầu dẫn đường** | Gõ điểm đến, chọn phương tiện (xe máy / ô tô / đi bộ / xe đạp), rồi bấm **Dẫn đường** (chỉ mở Google Maps) hoặc **Bản đồ trên Mi Band** |
 | **Bản đồ trên Mi Band — cài app** | Chọn file zip log Mi Fitness → app tự cài lên Mi Band → tự mở lại Mi Fitness; nút **Buộc dừng Mi Fitness** chỉ hiện khi cần; **Tuỳ chọn khác** (nhập key, nối thẳng, quên vòng tay) |
 | *Cách khác: AstroBox + Mi Fitness SDK* (ẩn) | Thẻ **App bản đồ trên Mi Band** của cách cũ: Lưu file / Chia sẻ / Kiểm tra |
-| **Bản đồ trên Mi Band** | Trạng thái phiên, ảnh xem trước, nguồn tuyến, số khung và kích thước, nút **Dừng**, các tuỳ chọn |
+| **Bản đồ dẫn đường** (đầu tab, chỉ khi đang chạy) | Bản đồ kiểu Google Maps cỡ lớn có tên đường, thanh chỉ dẫn xanh lá, thời gian còn lại; trạng thái app trên vòng tay và nút **Mở trên vòng tay** khi bạn đã thoát; **Xem màn hình vòng tay** (ảnh 16 màu gửi lên Mi Band); nút **Dừng** |
+| **Bản đồ trên Mi Band** | Trạng thái kết nối, nút **Dừng**, **Giao diện bản đồ** (Tự động / Sáng / Tối), kiểu màn hình đồng hồ + nút **Tùy chỉnh**, các tuỳ chọn |
+| **Tùy chỉnh giao diện** (màn riêng) | Hình Mi Band hiện đúng màn hình vòng tay; chọn **Chữ / Bản đồ / HUD**; Cỡ chữ, Thông tin, Tốc độ, Màn hình, Rung; Khôi phục mặc định (mục 9b) |
 | **Mi Band** | Chế độ thông báo chỉ dẫn: bật/tắt, kèm giờ đến, gửi thử |
 | **Lộ trình đã chia sẻ** | 📍 mở bản đồ trên Mi Band · ▶ chỉ mở Google Maps · 🗑 xoá |
 
 ## 9. Màn hình trên vòng tay
 
 ```
-┌──────────────────┐  192 × 490
-│ ↱  200 m          │  mũi tên rẽ (vẽ bằng hình) + khoảng cách tới chỗ rẽ
-│ Rẽ phải vào       │  chỉ dẫn, tối đa 2 dòng, tiếng Việt có dấu
-│ Lê Lợi            │
-├──────────────────┤
-│   ░░ bản đồ ░░    │  nền tối, xoay theo hướng đi (hướng đi luôn hướng lên trên)
-│   ━━ tuyến xanh   │  2 km tuyến phía trước
-│   ● ● ●           │  vàng = điểm dừng · đỏ = điểm đến · trắng = chỗ rẽ kế tiếp
-│        ▲          │  vị trí của bạn (mũi tên cam)
-├──────────────────┤
-│ 3,4 km · 10:35    │  quãng đường còn lại · giờ đến dự kiến
+┌──────────────────┐  192 × 490 — giao diện kiểu Google Maps
+│▓ ↱  200 m        ▓│  thanh XANH LÁ: mũi tên rẽ trắng + khoảng cách tới chỗ rẽ
+│▓ Rẽ phải vào     ▓│  chỉ dẫn, tối đa 2 dòng, tiếng Việt có dấu
+│▓ Lê Lợi          ▓│
+│▒ Sau đó ↰ ▒       │  dải "Sau đó" khi lần rẽ tiếp theo cách < 250 m
+│   ░░ bản đồ ░░    │  nền SÁNG nhiều màu (đêm: nền tối), xoay theo hướng đi
+│   ━━ tuyến xanh   │  3 km tuyến phía trước, xanh dương viền đậm
+│   ● 📍            │  vàng = điểm dừng · ghim đỏ = điểm đến · chấm trắng = chỗ rẽ
+│ (32)    ▲         │  ô tốc độ km/h · vị trí của bạn (mũi tên xanh viền trắng)
+│╭────────────────╮│
+││    12 phút      ││  tấm TRẮNG: thời gian còn lại (xanh lá)
+││ 3,4 km · 10:35  ││  quãng đường còn lại · giờ đến dự kiến
 └──────────────────┘
 ```
 
-- **Rung:** rung ngắn khi sang bước mới và khi còn 500, 200, 100 m; rung dài khi còn 50 m và khi đến nơi.
+- **Thoát app trên vòng tay** (Mi Band 9 không có nút bấm):
+  - **vuốt sang phải**, hoặc
+  - **chạm vào màn hình** → menu: **Thoát** (điện thoại vẫn dẫn đường, vẫn hiện bản đồ trên điện thoại) · **Dừng dẫn đường** (dừng cả phiên) · **Tiếp tục xem**. Menu tự ẩn sau 6 giây.
+  - Đã thoát thì điện thoại **không tự mở lại** app. Muốn xem lại: nút **Mở trên vòng tay** trong tab Navi, hoặc mở *NeuroLoop Map* từ danh sách app trên vòng tay.
+  - Khi phiên kết thúc, app vòng tay tự thoát sau 5 giây.
+
+- **Rung** (mặc định *Mọi mốc*, đổi ở mục 9b): rung ngắn khi sang bước mới và khi còn 500, 200, 100 m; rung dài khi còn 50 m và khi đến nơi.
 - **Zoom tự động:** mức 17 khi đi bộ, 16 khi đi trong phố, 15 khi chạy nhanh hơn khoảng 58 km/h.
-- Màn hình vòng tay được **giữ sáng** khi app bản đồ đang mở.
+- Màn hình vòng tay được **giữ sáng** khi app bản đồ đang mở (tắt được ở mục 9b).
 - Khi bản đồ đang chạy, app **tạm dừng chế độ thông báo chỉ dẫn** để vòng tay không rung hai lần.
+
+## 9b. Tùy chỉnh giao diện vòng tay (Chữ / Bản đồ / HUD)
+
+Mở: tab Navi → thẻ **Bản đồ trên Mi Band** → **Tùy chỉnh**, hoặc thẻ bản đồ đầu tab → **Xem màn hình vòng tay** → **Tùy chỉnh giao diện**.
+
+```
+┌ ←  Tùy chỉnh giao diện ─────────────────┐
+│        ( ⌚ Xiaomi Smart Band 9 )         │
+│  [  Chữ  |  Bản đồ  |  HUD  ]            │
+│  ┌──────┐   (Aa) Cỡ chữ      Vừa    ›    │
+│  │ hình │   (i)  Thông tin   Giờ·Giờ đến │
+│  │ Mi   │   (◔)  Tốc độ      Hiện km/h   │
+│  │ Band │   (☀)  Màn hình    Giữ sáng·…  │
+│  └──────┘   (🔔) Rung        Mọi mốc     │
+│        [ Khôi phục mặc định ]            │
+└──────────────────────────────────────────┘
+```
+
+- **Hình Mi Band bên trái hiện đúng màn hình vòng tay.** Khi đang dẫn đường: đó là khung thật vừa gửi lên vòng tay. Khi chưa dẫn đường: một tình huống mẫu (rẽ trái sau 120 m), vẽ bằng **cùng bộ vẽ và cùng ảnh 16 màu** với khung thật. Đổi tuỳ chọn là hình đổi ngay; khi đang dẫn đường, vòng tay đổi theo trong khoảng 1–2 giây.
+- **Ba kiểu màn hình:**
+
+| Kiểu | Trông thế nào | Hợp khi |
+|---|---|---|
+| **Chữ** | Nền đen. Giờ ở trên, mũi tên rẽ trắng rất lớn, khoảng cách to (`120 m`), tên đường, "Sau đó ↱", tốc độ km/h, thanh tiến độ tới chỗ rẽ, dòng `7 phút · 2,1 km · 14:45` | Đang chạy xe, chỉ liếc nhanh. Khung nhẹ nhất, gửi nhanh nhất |
+| **Bản đồ** | Giống Google Maps (mục 9): thanh xanh lá, bản đồ xoay theo hướng đi, tuyến xanh, ô tốc độ, chip giờ, tấm thời gian còn lại | Đi trong phố nhiều ngã rẽ, cần thấy hình đường |
+| **HUD** | Kiểu kính lái: nền đen, mũi tên và khoảng cách **xanh neon** có lớp phát sáng, thanh tiến độ, **tốc độ rất lớn** ở giữa, giờ đến xanh lá | Muốn nhìn tốc độ, ban đêm, tiết kiệm pin AMOLED |
+
+- **Các dòng cài đặt:**
+
+| Dòng | Lựa chọn |
+|---|---|
+| Cỡ chữ | Vừa / Lớn (to hơn khoảng 20 %) |
+| Thông tin | Giờ hiện tại; Thời gian còn lại · quãng đường · giờ đến |
+| Tốc độ | Hiện / ẩn tốc độ km/h (theo GPS điện thoại) |
+| Màn hình | Giữ màn hình vòng tay sáng; nền bản đồ Tự động / Sáng / Tối (chỉ kiểu Bản đồ — Chữ và HUD luôn nền đen) |
+| Rung | Tắt / Khi sắp rẽ / Mọi mốc |
+
+- Bản đồ lớn trên **điện thoại** luôn là kiểu Bản đồ, không phụ thuộc kiểu đã chọn cho vòng tay.
+- Chưa có: giới hạn tốc độ và cảnh báo camera (cần dữ liệu đường có biển tốc độ; OSRM công cộng không trả về).
 
 ## 10. Các tuỳ chọn
 
 | Tuỳ chọn | Mặc định | Ý nghĩa |
 |---|---|---|
-| Nền bản đồ đường phố | Bật | Tắt thì chỉ còn tuyến trên nền đen. Khung nhẹ hơn (khoảng 2–4 KB) và gửi nhanh hơn |
+| Nền bản đồ đường phố | Bật | Tắt thì chỉ còn tuyến trên nền trơn. Khung nhẹ hơn (khoảng 2–4 KB) và gửi nhanh hơn |
+| Giao diện bản đồ | Tự động | **Tự động**: sáng từ 6:00, tối từ 18:00. **Sáng**: nền Voyager như Google Maps ban ngày. **Tối**: nền tối như chế độ đêm của Google Maps. Áp dụng cho cả điện thoại và vòng tay |
+| Kiểu màn hình vòng tay | Bản đồ | **Chữ** / **Bản đồ** / **HUD**, và cỡ chữ, giờ, giờ đến, tốc độ, giữ sáng, rung. Chỉnh ở màn **Tùy chỉnh giao diện** (mục 9b) |
+| Rung | Mọi mốc | **Tắt** · **Khi sắp rẽ** (ngắn còn 200 m, dài còn 50 m) · **Mọi mốc** (bước mới, 500 / 200 / 100 / 50 m) |
 | Tự bật khi chia sẻ từ Google Maps | Bật | Chia sẻ lộ trình là tự bật bản đồ trên Mi Band |
 | Mở kèm Google Maps | Bật | Mở Google Maps để lấy chữ chỉ dẫn chính xác hơn |
 | Gửi chỉ dẫn lên Mi Band | Bật | Chế độ thông báo chỉ dẫn |
@@ -262,6 +314,9 @@ Thẻ bản đồ ghi rõ nguồn: *"Theo lộ trình Google Maps · N điểm"*
 | AstroBox không lấy được auth key | Lấy key bằng `huami-token`, KlikBand Auth Key hoặc *Notify for Mi Band*, rồi nhập tay |
 | Bản đồ dừng khi khoá màn hình | Bật *Tự khởi động* và đặt pin *Không giới hạn* cho NeuroLoop và Mi Fitness |
 | Khung cập nhật chậm | Tắt *Nền bản đồ đường phố*, để điện thoại gần vòng tay hơn |
+| **Không thoát được app bản đồ trên vòng tay** | App vòng tay bản cũ (1.0.0) chưa có nút thoát, và điện thoại bản cũ tự mở lại app mỗi lần kết nối lại. Cập nhật APK, rồi bấm **Cập nhật app trên Mi Band** (thẻ cài app). Sau đó: **vuốt sang phải**, hoặc **chạm màn hình → Thoát** |
+| Thoát rồi muốn xem lại bản đồ trên vòng tay | Bấm **Mở trên vòng tay** ở thẻ bản đồ đầu tab, hoặc mở *NeuroLoop Map* từ danh sách app trên vòng tay |
+| Bản đồ trên vòng tay vẫn màu xám, không giống Google Maps | Vòng tay đang hiện ảnh của APK cũ. Cập nhật APK. Nếu chọn giao diện **Tối** thì nền tối là đúng; chọn **Sáng** hoặc **Tự động** |
 | **"Không tìm được toạ độ"** | Chia sẻ lại thẳng từ Google Maps (địa điểm hoặc lộ trình), đừng gõ tên quá chung chung |
 | Vòng tay rung hai lần mỗi chỗ rẽ | Tắt Google Maps trong *Mi Fitness → Thông báo ứng dụng* |
 | Không bắt được GPS | Ra chỗ thoáng, bật Vị trí chính xác, thử lại (app chờ tối đa 90 giây) |
@@ -379,7 +434,7 @@ flowchart LR
     SVC["MapNavigationService<br/>(foreground, location)"]
     DR[DestinationResolver]
     RT[RouteTracker]
-    RENDER["BandFrameRenderer<br/>+ IndexedPng"]
+    RENDER["NavMapRenderer<br/>+ PaletteBuilder + IndexedPng"]
     TC[TileCache]
     LINK["BandLinks.create()<br/>DirectBandLink | SDK xms-wearable"]
     BN[BandNotifier]
@@ -488,16 +543,21 @@ flowchart TD
   K -- "có" --> L["Tải ô nền còn thiếu (luồng IO)"]
   L --> M["Vẽ khung 192×490 → PNG 4-bit 16 màu"]
   M --> N["Ảnh xem trước trong tab"]
-  N --> O["Base64 → khúc 2400 ký tự → gửi lần lượt"]
+  N --> Q{"Người dùng đã thoát<br/>app trên vòng tay?"}
+  Q -- "có" --> Z
+  Q -- "không" --> O["Base64 → khúc 2400 ký tự → gửi lần lượt"]
   O --> P["Chờ ack của vòng tay"]
 ```
 
 Chi tiết:
 - **Ảnh**:
-  - Phần tuyến vẽ là 2 km phía trước.
-  - Bản đồ xoay ngược hướng đi, vị trí cố định ở toạ độ (96, 400).
-  - Nền là ô CARTO `dark_nolabels`, tăng sáng 2,6 lần.
-  - Ảnh được lượng tử hoá về 16 màu (12 mức xám và 4 màu nhấn), nén zlib mức cao nhất.
+  - Giao diện kiểu Google Maps: thanh xanh lá phía trên, tấm trắng phía dưới, tuyến xanh dương, mũi tên vị trí xanh viền trắng, ghim đỏ ở điểm đến.
+  - Phần tuyến vẽ là 3 km phía trước.
+  - Bản đồ xoay ngược hướng đi, vị trí cố định ở toạ độ (96, 358).
+  - Nền ban ngày là ô CARTO `rastertiles/voyager_nolabels` (sáng, nhiều màu như Google Maps); ban đêm là `dark_nolabels` tăng sáng, ngả xanh.
+  - Ảnh được lượng tử hoá về 16 màu (`PaletteBuilder`): khoảng 10 màu giao diện cố định, các màu còn lại chọn bằng median cut từ chính nền bản đồ, nên đất, đường, công viên, sông giữ đúng màu. Nén zlib mức cao nhất.
+- **Bản đồ trên điện thoại** (thẻ đầu tab khi đang chạy): cùng bộ vẽ `NavMapRenderer`, khổ 360×420 phóng theo độ rộng màn hình, đủ màu, ô `@2x` **có tên đường** (`rastertiles/voyager` / `dark_all`). Vẽ lại khoảng 1 lần mỗi giây, không chờ vòng tay. Ô nền điện thoại tải ở luồng riêng nên không làm chậm khung vòng tay.
+- **App trên vòng tay đã thoát** (`{"t":"bye"}`): điện thoại vẫn tính tuyến và vẽ bản đồ trên điện thoại, nhưng không gửi khung, không rung, và **không tự mở lại app**. App chỉ tự mở một lần mỗi phiên (`BandAppPresence`). Mở lại bằng nút **Mở trên vòng tay**, hoặc mở app từ danh sách app trên vòng tay (gửi `hi`).
 - **Kích thước**: có nền bản đồ thì vài KB đến khoảng 15 KB, tức 2–8 khúc. Không có nền thì khoảng 2–4 KB, tức 1–2 khúc.
 - **Đến nơi** (còn dưới 25 m): khung "Đến nơi" và rung dài. Sau 25 giây dịch vụ tự dừng và gửi `{"t":"end"}`.
 - **Phía vòng tay**:
@@ -600,8 +660,11 @@ Tin nhắn là JSON dạng chuỗi UTF-8. Mỗi tin không quá khoảng 2,5 KB,
 | ĐT → VT | `{"t":"buzz","m":"short"\|"long"}` | Rung |
 | ĐT → VT | `{"t":"msg","s":"Đang chờ GPS…"}` | Chữ trạng thái khi chưa có ảnh |
 | ĐT → VT | `{"t":"end"}` | Kết thúc phiên |
+| ĐT → VT | `{"t":"cfg","keep":true}` | Cài đặt màn hình: giữ sáng hay không. Gửi khi app vòng tay mở (`hi`) và khi người dùng đổi |
 | VT → ĐT | `{"t":"hi"}` | App vòng tay vừa mở hoặc hiện lại, điện thoại gửi lại khung đầy đủ |
 | VT → ĐT | `{"t":"ack","id":7,"ok":true}` | Đã hiển thị khung, điện thoại được gửi khung tiếp theo |
+| VT → ĐT | `{"t":"bye"}` | Người dùng thoát app (hoặc app bị ẩn). Điện thoại ngừng gửi khung và không tự mở lại app |
+| VT → ĐT | `{"t":"stop"}` | Người dùng bấm **Dừng dẫn đường** trên vòng tay. Điện thoại dừng phiên |
 
 Phía điện thoại xử lý ở `BandProtocol.kt`, phía vòng tay ở `band-app/src/pages/index/index.ux`.
 Hai cách nối (thẳng hoặc qua Mi Fitness) chở **cùng** các tin JSON này. App trên vòng tay nhận qua `@system.interconnect`
@@ -704,7 +767,10 @@ app/
 │     │     ├─ ui/NavigationScreen.kt          màn hình chính
 │     │     ├─ ui/DirectBandCard.kt            "Kết nối vòng tay": log → key → tắt Mi Fitness → cài
 │     │     ├─ ui/BandAppSetupCard.kt          cách cũ: cài app vòng tay bằng AstroBox
-│     │     ├─ ui/BandMapCard.kt               phiên bản đồ + xem trước
+│     │     ├─ ui/LiveMapCard.kt               bản đồ dẫn đường trên điện thoại + mở lại trên vòng tay
+│     │     ├─ ui/BandMapCard.kt               trạng thái, giao diện sáng/tối, tuỳ chọn
+│     │     ├─ ui/BandDisplayScreen.kt         màn "Tùy chỉnh giao diện": Chữ / Bản đồ / HUD + các dòng cài đặt
+│     │     ├─ ui/BandMockup.kt                hình Mi Band chứa ảnh màn hình vòng tay
 │     │     ├─ ui/NavigationTheme.kt
 │     │     ├─ mifit/                          kênh qua Mi Fitness, không cần AAR, không cần tắt Mi Fitness
 │     │     │  ├─ XmsApi.kt                    lệnh dịch vụ XMS + mã trạng thái
@@ -729,7 +795,11 @@ app/
 │     │        ├─ RouteTracker.kt              bám tuyến, bước kế tiếp, lệch tuyến
 │     │        ├─ Geo.kt                       khoảng cách, hướng, Web Mercator
 │     │        ├─ TileCache.kt                 ô CARTO + cache đĩa
-│     │        ├─ BandFrameRenderer.kt         vẽ khung 192×490
+│     │        ├─ NavMapRenderer.kt            vẽ màn hình kiểu Google Maps (vòng tay 192×490 + điện thoại)
+│     │        ├─ MapTheme.kt                  màu sáng/tối, kiểu ô CARTO, NavText, BandAppPresence
+│     │        ├─ BandDisplay.kt               kiểu màn hình, BandDisplaySettings, VibrationMode, TurnAlerter, bảng màu theo kiểu
+│     │        ├─ BandPreview.kt               ảnh xem trước mẫu khi chưa dẫn đường
+│     │        ├─ PaletteBuilder.kt            bảng 16 màu: màu giao diện + median cut màu nền
 │     │        ├─ IndexedPng.kt                PNG 4-bit 16 màu
 │     │        ├─ BandProtocol.kt              giao thức JSON
 │     │        ├─ BandLink.kt                  interface + BandLinkState
@@ -752,7 +822,10 @@ app/
 | Quyết định | Lý do |
 |---|---|
 | Điện thoại vẽ ảnh, vòng tay chỉ hiển thị | Runtime Vela không có `<canvas>` và không có CSS `transform`, nên vòng tay không tự vẽ hay xoay được |
-| PNG 4-bit 16 màu | Ảnh 192×490 chỉ còn vài KB, gửi nhanh qua Mi Fitness, màn AMOLED vẫn rõ |
+| PNG 4-bit 16 màu, bảng màu thích ứng | Ảnh 192×490 chỉ còn vài KB, gửi nhanh qua Mi Fitness. Bảng màu lấy theo từng khung (màu giao diện cố định + median cut màu nền) nên vẫn giống Google Maps thay vì thang xám |
+| Giao diện kiểu Google Maps | Người dùng đã quen: thanh xanh lá, tuyến xanh dương, tấm thời gian còn lại. Ban đêm dùng nền tối cho đỡ chói và đỡ tốn pin AMOLED |
+| Chỉ tự mở app vòng tay một lần mỗi phiên | Trước đây mỗi lần kết nối lại là mở app, nên người dùng không thoát được. Giờ app vòng tay báo `bye`, điện thoại tôn trọng lựa chọn đó |
+| Ba kiểu màn hình (Chữ / Bản đồ / HUD), xem trước trên hình Mi Band | Mỗi người hợp một kiểu: Chữ dễ đọc khi chạy xe, Bản đồ quen như Google Maps, HUD số lớn và tốn ít pin. Ảnh xem trước dùng đúng bộ vẽ và PNG 16 màu của khung thật, nên trên điện thoại thấy gì thì vòng tay hiện đúng như thế |
 | Chữ tiếng Việt vẽ trên điện thoại | Luôn đúng dấu, không phụ thuộc font của vòng tay |
 | Mũi tên rẽ vẽ bằng Path | Không phụ thuộc font hay emoji |
 | Gửi theo ack, không theo nhịp cố định | Không dồn tin khi Bluetooth chậm, vòng tay luôn hiện khung mới nhất |
@@ -775,7 +848,7 @@ app/
 |---|---|---|
 | OSRM của FOSSGIS (`routing.openstreetmap.de`) | Tính tuyến (car/bike/foot) | Dùng hợp lý: chỉ gọi lúc bắt đầu và khi lệch tuyến, cách nhau ≥ 15 giây |
 | Nominatim (`nominatim.openstreetmap.org`) | Tìm toạ độ theo tên (dự phòng) | ≤ 1 yêu cầu/giây, có User-Agent riêng |
-| CARTO `dark_nolabels` | Nền bản đồ | Miễn phí cho dùng cá nhân, phi thương mại. Cache 14 ngày, ≤ 60 MB. Ghi công © OpenStreetMap © CARTO trên ảnh |
+| CARTO Voyager / Dark Matter | Nền bản đồ (sáng / tối; không nhãn cho vòng tay, có tên đường `@2x` cho điện thoại) | Miễn phí cho dùng cá nhân, phi thương mại. Cache 14 ngày, ≤ 80 MB. Ghi công © OpenStreetMap © CARTO trên ảnh |
 | Google Maps | Link chia sẻ, chữ chỉ dẫn | Chỉ đọc link và thông báo trên máy, không gọi API của Google |
 | SDK xms-wearable 1.4 (Xiaomi) | Kênh điện thoại ↔ vòng tay qua Mi Fitness (chỉ cách cũ) | Không phân phối lại. Mỗi nhà phát triển tự tải |
 | Kết nối thẳng | Kênh điện thoại ↔ vòng tay | Không gọi dịch vụ mạng nào. Auth key chỉ ở trên máy |
@@ -785,7 +858,9 @@ Nếu phát hành thương mại: cần xem lại điều khoản của CARTO v�
 ## 28. Giới hạn và trạng thái kiểm chứng
 
 **Đã kiểm chứng trên máy tính:**
-- 49/49 unit test qua: luồng kết nối thẳng với vòng tay giả lập, kênh Mi Fitness với dịch vụ giả lập;
+- 69/69 unit test qua: luồng kết nối thẳng với vòng tay giả lập, kênh Mi Fitness với dịch vụ giả lập,
+  bảng màu 16 màu, chủ đề sáng/tối, cài đặt màn hình (lưu/đọc JSON), luật rung Tắt / Khi sắp rẽ / Mọi mốc,
+  logic "chỉ tự mở app vòng tay một lần" và các tin `bye` / `stop` / `cfg`;
 - build APK dev, trong đó có `assets/band/neuroloop-map.rpk` và các quyền Bluetooth;
 - build `.rpk` bằng aiot-toolkit 2.0.5, ký bằng chứng chỉ keystore debug.
 

@@ -11,9 +11,12 @@ import org.json.JSONObject
  *   {"t":"buzz","m":"short"|"long"}               rung
  *   {"t":"msg","s":"Đang tìm tuyến…"}             chữ trạng thái khi chưa có ảnh
  *   {"t":"end"}                                   kết thúc dẫn đường
+ *   {"t":"cfg","keep":true}                       cài đặt màn hình vòng tay (giữ sáng)
  * Vòng tay → điện thoại:
  *   {"t":"hi"}                  app trên vòng tay vừa mở → gửi lại khung đầy đủ
  *   {"t":"ack","id":7,"ok":true} đã hiển thị khung
+ *   {"t":"bye"}                 người dùng thoát app trên vòng tay → ngừng gửi khung, không tự mở lại
+ *   {"t":"stop"}                người dùng bấm "Dừng dẫn đường" trên vòng tay → dừng phiên
  */
 object BandProtocol {
 
@@ -40,8 +43,12 @@ object BandProtocol {
 
     fun end(): String = JSONObject().put("t", "end").toString()
 
+    fun config(keepScreenOn: Boolean): String = JSONObject().put("t", "cfg").put("keep", keepScreenOn).toString()
+
     sealed class Incoming {
         object Hello : Incoming()
+        object Bye : Incoming()
+        object Stop : Incoming()
         data class Ack(val id: Int, val ok: Boolean) : Incoming()
         object Unknown : Incoming()
     }
@@ -50,6 +57,8 @@ object BandProtocol {
         val o = JSONObject(text)
         when (o.optString("t")) {
             "hi" -> Incoming.Hello
+            "bye" -> Incoming.Bye
+            "stop" -> Incoming.Stop
             "ack" -> Incoming.Ack(o.optInt("id", -1), o.optBoolean("ok", true))
             else -> Incoming.Unknown
         }

@@ -1,9 +1,6 @@
 package com.neuroloop.neuroloop.navigation.ui
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,13 +9,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -26,21 +24,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.neuroloop.neuroloop.navigation.map.BandLinkState
 import com.neuroloop.neuroloop.navigation.map.MapSessionState
+import com.neuroloop.neuroloop.navigation.map.MapThemeMode
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BandMapCard(
     state: MapSessionState,
     onStop: () -> Unit,
     onShowTilesChange: (Boolean) -> Unit,
+    onThemeChange: (MapThemeMode) -> Unit,
+    onCustomize: () -> Unit,
     onOpenMapsChange: (Boolean) -> Unit,
     onAutoStartChange: (Boolean) -> Unit,
 ) {
@@ -56,57 +54,43 @@ fun BandMapCard(
 
             LinkRow(state.linkState, state.linkDetail)
 
-            if (state.running || state.preview != null) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = 120.dp, height = 306.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color.Black),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        val preview = state.preview
-                        if (preview != null) {
-                            Image(
-                                bitmap = preview.asImageBitmap(),
-                                contentDescription = "Xem trước màn hình Mi Band",
-                                contentScale = ContentScale.FillBounds,
-                                filterQuality = FilterQuality.Medium,
-                                modifier = Modifier.size(width = 120.dp, height = 306.dp),
-                            )
-                        } else {
-                            Text("…", color = Color.White)
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            state.destinationTitle ?: "",
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 3,
-                        )
-                        Text(state.status, style = MaterialTheme.typography.bodyMedium)
-                        state.routeSource?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                        }
-                        Text(
-                            "Khung đã gửi: ${state.framesSent}" +
-                                if (state.lastFrameBytes > 0) {
-                                    "\nKhung gần nhất: " +
-                                        String.format("%.1f KB", state.lastFrameBytes / 1024.0) +
-                                        " · ${state.lastFrameMillis} ms"
-                                } else "",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        if (state.running) {
-                            FilledTonalButton(onClick = onStop) {
-                                Icon(Icons.Filled.Close, contentDescription = null)
-                                Spacer(Modifier.width(4.dp))
-                                Text("Dừng")
-                            }
-                        }
+            if (state.running) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Đang dẫn đường tới ${state.destinationTitle ?: "điểm đến"} — bản đồ ở đầu trang",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilledTonalButton(onClick = onStop) {
+                        Icon(Icons.Filled.Close, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Dừng")
                     }
                 }
+            }
+
+            Text("Giao diện bản đồ", fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MapThemeMode.values().forEach { mode ->
+                    FilterChip(
+                        selected = state.themeMode == mode,
+                        onClick = { onThemeChange(mode) },
+                        label = { Text(mode.label) },
+                    )
+                }
+            }
+            Text(
+                "Kiểu Google Maps: nền sáng ban ngày, nền tối ban đêm (Tự động: tối từ 18:00 tới 6:00).",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Màn hình đồng hồ: ${state.display.style.label}", fontWeight = FontWeight.SemiBold)
+                    Text(state.display.style.detail, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.width(8.dp))
+                FilledTonalButton(onClick = onCustomize) { Text("Tùy chỉnh") }
             }
 
             SwitchLine(
