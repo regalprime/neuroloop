@@ -1,7 +1,7 @@
 # 15. Xác thực và bảo mật
 
 > **Mục tiêu:** hiểu đăng nhập hoạt động thế nào và tránh các lỗi bảo mật phổ biến.
-> **Đọc kèm:** [`notes-api/src/auth.rs`](../notes-api/src/auth.rs) và [`routes.rs`](../notes-api/src/routes.rs), code đăng nhập hoàn chỉnh.
+> **Đọc kèm:** [`auth_service.rs`](../notes-api/src/application/auth_service.rs) (các bước đăng nhập) và [`infra/security/`](../notes-api/src/infra/security/) (Argon2, JWT) trong `notes-api`.
 
 ## 1. Hai khái niệm khác nhau
 
@@ -42,7 +42,7 @@ JWT có ba phần: `header.payload.chữ_ký`.
 ```text
 App                         Server
  │ POST /auth/login ───────▶ │ kiểm tra mật khẩu
- │ ◀─────────── { token }    │ ký JWT
+ │ ◀──── { access_token }    │ ký JWT
  │ GET /notes + Bearer ────▶ │ kiểm tra chữ ký, exp -> biết user_id
  │ ◀─────────── [ ... ]      │ SELECT ... WHERE user_id = $1
 ```
@@ -57,12 +57,12 @@ Phía app: lưu token bằng `flutter_secure_storage`, không dùng `shared_pref
 
 ## 4. Extractor bắt buộc đăng nhập
 
-`notes-api` tự viết extractor `AuthUser`:
+`notes-api` tự viết extractor `CurrentUser` trong [`http/extract.rs`](../notes-api/src/http/extract.rs):
 
 ```rust
-async fn list_notes(
+async fn list(
     State(state): State<AppState>,
-    AuthUser(user_id): AuthUser,     // có dòng này là bắt buộc đăng nhập
+    CurrentUser(user_id): CurrentUser,     // có dòng này là bắt buộc đăng nhập
 ) -> ...
 ```
 
@@ -75,7 +75,7 @@ SELECT * FROM notes WHERE id = $1                      -- ❌ ai có id đều �
 SELECT * FROM notes WHERE id = $1 AND user_id = $2     -- ✅
 ```
 
-Đăng nhập rồi **chưa đủ**. Mọi truy vấn phải kiểm tra dữ liệu có thuộc về người đó. Lấy `user_id` từ token, **không** lấy từ body hay URL. Test `auth_rules` trong [`notes-api/tests/api.rs`](../notes-api/tests/api.rs) kiểm tra đúng việc này.
+Đăng nhập rồi **chưa đủ**. Mọi truy vấn phải kiểm tra dữ liệu có thuộc về người đó. Lấy `user_id` từ token, **không** lấy từ body hay URL. Test `users_cannot_touch_each_others_notes` trong [`notes-api/tests/api.rs`](../notes-api/tests/api.rs) kiểm tra đúng việc này.
 
 ## 6. CORS
 

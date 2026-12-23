@@ -68,7 +68,7 @@ Hãy **tự gõ code**, đừng copy. Với Rust, phần lớn việc học nằ
 |---|---|---|
 | [`bai-tap/`](bai-tap/) | Ví dụ và bài tập nhỏ | Trong lúc học |
 | [`backend/src/`](../../src/) | Dự án của bạn, đang viết dở | Bài 20 |
-| [`docs/notes-api/`](../notes-api/) | API hoàn chỉnh, có đăng nhập JWT | Đọc tham khảo từ bài 15 |
+| [`docs/notes-api/`](../notes-api/) | API mẫu hoàn chỉnh: phân lớp, đăng nhập JWT, phân trang, client Dart | Đọc tham khảo từ bài 14 |
 
 ## Nguồn đọc thêm
 

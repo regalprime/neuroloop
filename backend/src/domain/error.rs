@@ -1,9 +1,6 @@
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum DomainError {
+use serve_json::json;
 
-    #[error("{field}: {message}")]
-    Validation {
-        field: &'static str, 
-        message: String,
-    }
+
+pub enum AppError {
+
 }

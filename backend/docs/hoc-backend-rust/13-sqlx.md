@@ -86,7 +86,7 @@ match loi {
 }
 ```
 
-Xem thực tế trong [`notes-api/src/error.rs`](../notes-api/src/error.rs).
+Xem thực tế ở hàm `map_error` trong [`notes-api/src/infra/postgres/mod.rs`](../notes-api/src/infra/postgres/mod.rs).
 
 ## 7. `query_as` hay `query_as!`?
 

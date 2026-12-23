@@ -1,3 +1,5 @@
+name: notes-api
+
 services:
   db:
     image: postgres:16
@@ -5,4 +7,29 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: notes
     ports:
-      - "5432:5432"
+      # 5433 để không đụng với database của backend chính (5432).
+      # 127.0.0.1: máy khác trong mạng không vào được.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - notes-api-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d notes"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Chỉ chạy khi gọi: docker compose --profile full up --build
+  api:
+    build: .
+    profiles: ["full"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/notes
+      JWT_SECRET: chi-dung-tren-may-dev-chi-dung-tren-may-dev
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  notes-api-data:

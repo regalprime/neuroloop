@@ -1,22 +1,14 @@
-pub mod auth;
-pub mod error;
-pub mod models;
-pub mod routes;
+//! API ghi chú, chia tầng theo clean architecture:
+//!
+//! ```text
+//! http ──▶ application ──▶ domain ◀── infra
+//! ```
+//!
+//! `bootstrap` là nơi duy nhất biết tất cả các tầng để lắp chúng lại.
 
-use std::sync::Arc;
-
-use axum::Router;
-use sqlx::PgPool;
-use tower_http::trace::TraceLayer;
-
-#[derive(Clone)]
-pub struct AppState {
-    pub db: PgPool,
-    pub jwt_secret: Arc<str>,
-}
-
-pub fn app(state: AppState) -> Router {
-    routes::router()
-        .layer(TraceLayer::new_for_http())
-        .with_state(state)
-}
+pub mod application;
+pub mod bootstrap;
+pub mod config;
+pub mod domain;
+pub mod http;
+pub mod infra;

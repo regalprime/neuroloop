@@ -1,0 +1,9 @@
+name: notes_client
+description: Client mẫu để app Flutter gọi notes-api.
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  http: ^1.2.0

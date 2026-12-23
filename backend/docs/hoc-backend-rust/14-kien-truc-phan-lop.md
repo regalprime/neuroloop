@@ -79,15 +79,15 @@ Không cần thư viện DI. `main.rs` là nơi duy nhất biết đang dùng Po
 
 ## 6. Khi nào cần chia tầng như vậy?
 
-Không phải lúc nào cũng cần. [`notes-api`](../notes-api/) chỉ có vài file phẳng, handler gọi SQL trực tiếp, và như vậy **hoàn toàn ổn** cho API nhỏ.
+Không phải lúc nào cũng cần. Với API nhỏ, vài file phẳng và handler gọi SQL trực tiếp là **hoàn toàn ổn**.
 
-| | Phẳng (`notes-api`) | Phân lớp (bài 20) |
+| | Phẳng | Phân lớp (bài 20, `notes-api`) |
 |---|---|---|
 | Số file | Ít, đọc nhanh | Nhiều hơn |
 | Test không cần database | Khó | Dễ |
 | Hợp với | Dự án nhỏ, thử nghiệm | Dự án lớn dần, nhiều luật |
 
-Bạn đã đặt `src/domain/error.rs` và thêm `async-trait`, nên bài 20 đi theo hướng phân lớp.
+Bạn đã đặt `src/domain/error.rs` và thêm `async-trait`, nên bài 20 đi theo hướng phân lớp. Bản đầy đủ hơn, có đăng nhập và phân trang, nằm ở [`notes-api`](../notes-api/README.md).
 
 ## Tự kiểm tra
 

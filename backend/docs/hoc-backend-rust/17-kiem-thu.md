@@ -48,14 +48,18 @@ async fn tao_ghi_chu(pool: PgPool) {
 
 Mỗi test có database riêng nên chạy song song được mà không ảnh hưởng nhau, cũng không đụng dữ liệu thật. Cần `DATABASE_URL` và user có quyền tạo database.
 
-Chạy thử với `notes-api` (Postgres phải đang chạy, thay mật khẩu của bạn). Từ thư mục `backend`:
+Chạy thử với `notes-api`, cần Docker đang bật. Từ thư mục `backend`:
 
 ```powershell
 cd docs\notes-api
 ```
 
 ```powershell
-$env:DATABASE_URL = 'postgres://postgres:MAT_KHAU@localhost:5432/notes'
+Copy-Item .env.example .env
+```
+
+```powershell
+docker compose up -d --wait
 ```
 
 ```powershell
