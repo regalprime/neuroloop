@@ -1,0 +1,29 @@
+# Mở bằng VS Code (extension "REST Client") hoặc IntelliJ, bấm "Send Request" trên từng khối.
+# Dùng được cho ví dụ v11_axum_bo_nho và dự án ở bài 20.
+
+@host = http://127.0.0.1:3000
+
+### Tạo ghi chú
+# @name tao
+POST {{host}}/notes
+Content-Type: application/json
+
+{ "title": "Học axum", "body": "bài 11" }
+
+### Danh sách
+GET {{host}}/notes
+
+### Tiêu đề rỗng -> 422
+POST {{host}}/notes
+Content-Type: application/json
+
+{ "title": "   " }
+
+### Sai định dạng id -> 400
+GET {{host}}/notes/abc
+
+### Một ghi chú (chạy khối "Tạo ghi chú" trước; cú pháp này của REST Client)
+GET {{host}}/notes/{{tao.response.body.id}}
+
+### Xóa -> 204
+DELETE {{host}}/notes/{{tao.response.body.id}}

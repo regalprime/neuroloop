@@ -45,6 +45,16 @@ object BandProtocol {
 
     fun config(keepScreenOn: Boolean): String = JSONObject().put("t", "cfg").put("keep", keepScreenOn).toString()
 
+    /** Chữ hiện trên vòng tay khi app vòng tay đã mở nhưng điện thoại chưa dẫn đường. */
+    const val IDLE_TEXT = "Chưa dẫn đường.\nGoogle Maps → Chia sẻ → \"Dẫn đường Mi Band\""
+
+    /**
+     * Trả lời của điện thoại khi KHÔNG có phiên dẫn đường (chỉ mở tab Navi):
+     * vòng tay chào "hi" → báo cho người dùng biết cần làm gì, thay vì để vòng tay chờ mãi.
+     */
+    fun idleReply(text: String): String? =
+        if (parse(text) == Incoming.Hello) message(IDLE_TEXT) else null
+
     sealed class Incoming {
         object Hello : Incoming()
         object Bye : Incoming()

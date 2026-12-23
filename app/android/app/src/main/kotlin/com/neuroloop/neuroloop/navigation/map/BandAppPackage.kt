@@ -13,6 +13,10 @@ import com.neuroloop.neuroloop.navigation.direct.DirectBandLink
 import com.neuroloop.neuroloop.navigation.direct.InstallOutcome
 import com.neuroloop.neuroloop.navigation.mifit.MiFitnessControl
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
@@ -121,9 +125,23 @@ object BandLinkMonitor {
         if (MapSessionRepository.isRunning) return // dịch vụ đang giữ kết nối riêng
         link?.close()
         link = BandLinks.create(context.applicationContext).also { l ->
+            // Chưa dẫn đường mà app vòng tay đã mở → trả lời để vòng tay không đứng chờ mãi
+            l.setOnMessage { text ->
+                if (MapSessionRepository.isRunning) return@setOnMessage
+                // Thẻ Mi Band trên điện thoại hiện đúng app vòng tay đang mở hay đã đóng
+                when (BandProtocol.parse(text)) {
+                    BandProtocol.Incoming.Hello -> MapSessionRepository.bandAppOpen(true)
+                    BandProtocol.Incoming.Bye, BandProtocol.Incoming.Stop -> MapSessionRepository.bandAppOpen(false)
+                    else -> Unit
+                }
+                val reply = BandProtocol.idleReply(text) ?: return@setOnMessage
+                idleScope.launch { l.send(reply) }
+            }
             l.connect { state, detail -> MapSessionRepository.link(state, detail) }
         }
     }
+
+    private val idleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
     private var installing = false

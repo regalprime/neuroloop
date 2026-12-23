@@ -97,7 +97,7 @@ Nếu không, hệ thống có thể tắt app khi màn hình khoá.
 
 ## 3. Cấp quyền trong tab Navi
 
-Mở NeuroLoop, chọn tab **Navi**. Thẻ **Thiết lập** phải có dấu ✓ ở cả ba dòng:
+Mở NeuroLoop, chọn tab **Navi**. Thẻ **Thiết lập lần đầu** liệt kê các bước còn thiếu, mỗi bước có nút làm ngay; xong hết thì thẻ tự ẩn. Xem lại trạng thái quyền ở **⚙ Cài đặt → Quyền & Mi Fitness**:
 
 | Quyền | Để làm gì | Cách cấp |
 |---|---|---|
@@ -105,26 +105,26 @@ Mở NeuroLoop, chọn tab **Navi**. Thẻ **Thiết lập** phải có dấu �
 | Gửi thông báo | Chế độ thông báo chỉ dẫn, thông báo khi đang chạy bản đồ | Bấm **Cho phép** |
 | Google Maps | Mở dẫn đường | Cài Google Maps |
 
-Quyền **Vị trí** được hỏi ở lần đầu bạn bật bản đồ trên Mi Band. Hãy chọn *Khi dùng ứng dụng* và *Vị trí chính xác*.
+Quyền **Vị trí** là bước 1 của thẻ thiết lập (hoặc được hỏi ở lần đầu bạn bắt đầu). Hãy chọn *Khi dùng ứng dụng* và *Vị trí chính xác*.
 
 ## 4. Thiết lập Mi Fitness
 
 1. Vào **Mi Fitness → Thiết bị → Thông báo ứng dụng**, bật **NeuroLoop**.
 2. Nên **tắt Google Maps** trong danh sách đó, nếu không vòng tay sẽ rung hai lần ở mỗi chỗ rẽ.
 3. Nếu có tuỳ chọn *chỉ nhận thông báo khi màn hình khoá*, hãy tắt nó.
-4. Trong tab Navi, bấm **Gửi thử lên Mi Band**. Vòng tay rung và hiện `→ 200 m · Rẽ phải vào Lê Lợi (thử)` là được.
+4. Trong tab Navi, vào **⚙ Cài đặt → Thông báo rẽ**, bấm **Gửi thử lên Mi Band**. Vòng tay rung và hiện `→ 200 m · Rẽ phải vào Lê Lợi (thử)` là được.
 
 Đến đây **chế độ thông báo chỉ dẫn** đã dùng được.
 
 ## 5. Cài app bản đồ lên vòng tay (một lần)
 
-Dùng thẻ **Bản đồ trên Mi Band — cài app** trong tab Navi. Luồng giống OpenMemeBand và BandNav:
+Dùng nút trên **thẻ Mi Band** ở đầu tab Navi (hoặc bước 5 của thẻ thiết lập). Luồng giống OpenMemeBand và BandNav:
 **xuất log → chọn file zip → app có trên Mi Band**.
 
 1. **Xuất log Mi Fitness.** Trong Mi Fitness vào *Hồ sơ → Giới thiệu ứng dụng này*, chạm vào logo **10 lần** rồi bấm OK.
    Mi Fitness lưu một file zip vào `Download/wearablelog`. (Hướng dẫn theo Mi Fitness 3.60; bản khác có thể đặt menu
    chỗ khác.)
-2. **Bấm "Chọn file zip log Mi Fitness"** và chọn file mới nhất. Lần đầu, Android hỏi quyền **Thiết bị ở gần**: hãy
+2. **Bấm "Chọn file log Mi Fitness"** và chọn file zip mới nhất. Lần đầu, Android hỏi quyền **Thiết bị ở gần**: hãy
    cho phép. App tự làm tiếp các việc sau:
    - tìm auth key trong log (`encryptKey`, `token`, `authKey`… tuỳ phiên bản) và khớp với Mi Band đã ghép đôi;
    - thử đóng tiến trình nền của Mi Fitness, nối thẳng tới vòng tay và cài app *NeuroLoop Map*, mất vài giây;
@@ -133,10 +133,10 @@ Dùng thẻ **Bản đồ trên Mi Band — cài app** trong tab Navi. Luồng g
    quay lại NeuroLoop: app **tự cài tiếp**. Lý do: vòng tay chỉ nhận một app kết nối mỗi lúc, và app thường không có
    quyền buộc dừng app khác. OpenMemeBand và BandNav cũng yêu cầu bước này.
 
-Khi thẻ báo **"App NeuroLoop Map đã có trên Mi Band ✓"** là xong. Từ đó dẫn đường đi qua Mi Fitness, không cần tắt nó nữa.
-Bấm **Mở app trên Mi Band** để thử.
+Khi thẻ Mi Band chuyển sang chấm xanh **"Đã kết nối"** là xong. Từ đó dẫn đường đi qua Mi Fitness, không cần tắt nó nữa.
+Bấm **Mở trên vòng tay** để thử: hình vòng tay trên điện thoại đổi sang màn chờ giống hệt vòng tay.
 
-Trong **Tuỳ chọn khác**: chọn file zip khác, dán auth key 32 ký tự bằng tay (lấy từ Gadgetbridge, huami-token…),
+Trong **⚙ Cài đặt → Kết nối & cài app (nâng cao) → Tuỳ chọn khác**: chọn file zip khác, dán auth key 32 ký tự bằng tay (lấy từ Gadgetbridge, huami-token…),
 **Kiểm tra**, bật **Nối thẳng khi dẫn đường**, **Quên vòng tay này**. Nếu app đã có trên vòng tay (ví dụ cài bằng AstroBox)
 thì không cần chọn file zip.
 
@@ -152,7 +152,7 @@ nối khi bạn rời tab Navi và khi phiên bản đồ kết thúc.
 
 ### 5b. Cách khác: cài bằng AstroBox
 
-Trong tab Navi, bấm **Cách khác: cài bằng AstroBox**. Cài xong, việc gửi bản đồ vẫn đi qua Mi Fitness như mục 5.
+Trong tab Navi, vào **⚙ Cài đặt**, kéo xuống bấm **Cách khác: cài bằng AstroBox**. Cài xong, việc gửi bản đồ vẫn đi qua Mi Fitness như mục 5.
 
 1. **Cài AstroBox** trên điện thoại này hoặc trên máy tính.
 2. **Lấy auth key và kết nối vòng tay trong AstroBox.**
@@ -173,10 +173,10 @@ Trong tab Navi, bấm **Cách khác: cài bằng AstroBox**. Cài xong, việc g
 
 ## 6. Chạy thử
 
-1. Trong tab Navi, gõ một điểm đến gần, ví dụ một quán cà phê, rồi bấm **Bản đồ trên Mi Band**.
-2. Thẻ **Bản đồ trên Mi Band** lần lượt hiện *Đang đọc lộ trình…*, *Đang chờ GPS…*, rồi *Đang dẫn đường*.
-   Thẻ có ảnh xem trước giống hệt màn hình vòng tay.
-3. App **NeuroLoop Map** trên vòng tay tự mở và hiện bản đồ. Số "Khung đã gửi" trong thẻ tăng dần.
+1. Trong tab Navi, gõ một điểm đến gần vào ô **Bạn muốn đi đâu?**, ví dụ một quán cà phê, rồi bấm →.
+2. Thẻ Mi Band lần lượt hiện *Đang đọc lộ trình…*, *Đang chờ GPS…*, rồi *Đang dẫn đường*.
+   Hình vòng tay trong thẻ hiện giống hệt màn hình vòng tay; bên dưới là bản đồ lớn trên điện thoại.
+3. App **NeuroLoop Map** trên vòng tay tự mở và hiện bản đồ. Dòng "Đã gửi N khung lên vòng tay" dưới bản đồ tăng dần.
 
 ---
 
@@ -191,7 +191,7 @@ Trong tab Navi, bấm **Cách khác: cài bằng AstroBox**. Cài xong, việc g
    - bật **bản đồ trên Mi Band theo đúng lộ trình đó**;
    - mở Google Maps để dẫn đường.
 4. Cứ đi theo Google Maps. Vòng tay hiện bản đồ và chữ chỉ dẫn lấy từ Google Maps, rung trước mỗi chỗ rẽ.
-5. Đến nơi thì vòng tay rung dài, phiên tự dừng sau khoảng 25 giây. Muốn dừng sớm, bấm **Dừng** trong tab
+5. Đến nơi thì vòng tay rung dài, phiên tự dừng sau khoảng 25 giây. Muốn dừng sớm, bấm **Dừng dẫn đường** trên thẻ Mi Band
    hoặc trên thông báo "Bản đồ trên Mi Band".
 
 Bản đồ đi theo lộ trình Google Maps như thế nào: app đọc **mọi điểm** trong link chia sẻ (điểm xuất phát, các điểm dừng,
@@ -200,18 +200,62 @@ Thẻ bản đồ ghi rõ nguồn: *"Theo lộ trình Google Maps · N điểm"*
 
 ## 8. Dùng trong tab Navi
 
-| Thẻ | Dùng để |
+Bố cục theo trang thiết bị của Mi Fitness / Zepp và trang chủ Google Maps: việc hằng ngày nằm ở trang chính, việc làm một
+lần nằm trong danh sách thiết lập (tự ẩn khi xong), các tuỳ chọn nằm ở màn **Cài đặt** (bánh răng ⚙ góc trên).
+
+```
+ Dẫn đường Mi Band                         ⚙
+┌──────────────────────────────────────────┐
+│ ┌──────┐  Xiaomi Smart Band 9            │
+│ │ màn  │  ● Đã kết nối                   │
+│ │ hình │  Qua Mi Fitness · Band 9        │
+│ │ vòng │  [ Mở trên vòng tay ]           │
+│ │ tay  │  Tùy chỉnh màn hình vòng tay    │
+│ └──────┘                                 │
+└──────────────────────────────────────────┘
+ Thiết lập lần đầu 3/5   (ẩn khi xong)
+┌ 🔍 Bạn muốn đi đâu?                     ┐
+  Xe máy  Ô tô  Đi bộ  Xe đạp
+ Gần đây
+  📍 Hồ Gươm · 2 giờ trước               ▶
+```
+
+**Thẻ Mi Band (luôn ở đầu tab).** Hình vòng tay vẽ lại đúng thứ đang hiện trên mặt vòng tay. Chạm vào hình để mở
+**Tùy chỉnh giao diện** (mục 9b).
+
+| Tình trạng | Hình vòng tay | Chấm trạng thái | Nút chính |
+|---|---|---|---|
+| Đang kiểm tra | vòng xoay | cam · Đang kết nối… | — |
+| Không thấy vòng tay / chưa cấp quyền Mi Fitness | màn tối, viền nhạt | đỏ · Chưa kết nối | **Mở Mi Fitness** · Kiểm tra lại |
+| Đã kết nối, chưa có app bản đồ | biểu tượng ⊕ | cam | **Cài app lên vòng tay** (đã có key) hoặc **Chọn file log Mi Fitness** |
+| Đang cài | vòng xoay + thanh % | cam · Đang cài app bản đồ | — |
+| Mi Fitness giữ vòng tay lúc cài | màn tối | đỏ | **Buộc dừng Mi Fitness** · Thử cài lại |
+| Đã kết nối, app vòng tay đang đóng | mặt đồng hồ (giờ hiện tại) | xanh · Đã kết nối | **Mở trên vòng tay** |
+| Đã kết nối, app vòng tay đang mở | màn chờ "Chưa dẫn đường…" giống hệt vòng tay | xanh | — |
+| Đang dẫn đường | khung bản đồ thật vừa gửi lên vòng tay | xanh · Đang hiện trên Mi Band | **Dừng dẫn đường** |
+| Đang dẫn đường, bạn đã thoát app vòng tay | mặt đồng hồ | cam | **Dừng dẫn đường** · Mở trên vòng tay |
+| Đang dẫn đường, mất kết nối | màn tối | đỏ · Mất kết nối vòng tay | **Dừng dẫn đường** |
+
+Điện thoại biết app vòng tay đang mở hay đóng nhờ tin `hi` / `bye` của app vòng tay, kể cả khi chưa dẫn đường.
+
+**Thiết lập lần đầu** (chỉ hiện khi còn bước chưa xong): Vị trí · Đọc chỉ dẫn Google Maps · Gửi thông báo ·
+Kết nối Mi Band · Cài app bản đồ lên vòng tay. Mỗi bước có nút làm ngay; bước kế tiếp là nút đặc.
+
+**Bạn muốn đi đâu?** Gõ điểm đến rồi bấm → (hoặc phím Đi), hay chạm một lộ trình **Gần đây**: app **vừa gửi bản đồ lên
+Mi Band, vừa mở Google Maps** (tắt được ở Cài đặt → *Mở kèm Google Maps*). Chỉ còn một nút bắt đầu. **Xem tất cả** để
+xoá từng lộ trình hoặc **Xoá tất cả**.
+
+**Khi đang dẫn đường**, ô điểm đến ẩn đi; thay vào đó là bản đồ kiểu Google Maps cỡ lớn trên điện thoại và chỉ dẫn hiện
+tại của Google Maps (nếu Google Maps đang dẫn đường).
+
+**Màn Cài đặt (⚙):**
+
+| Phần | Gồm |
 |---|---|
-| **Thiết lập** | Xem và cấp quyền, mở Mi Fitness |
-| **Đang dẫn đường** | Chỉ dẫn hiện tại đọc từ Google Maps, số lần đã gửi lên vòng tay |
-| **Bắt đầu dẫn đường** | Gõ điểm đến, chọn phương tiện (xe máy / ô tô / đi bộ / xe đạp), rồi bấm **Dẫn đường** (chỉ mở Google Maps) hoặc **Bản đồ trên Mi Band** |
-| **Bản đồ trên Mi Band — cài app** | Chọn file zip log Mi Fitness → app tự cài lên Mi Band → tự mở lại Mi Fitness; nút **Buộc dừng Mi Fitness** chỉ hiện khi cần; **Tuỳ chọn khác** (nhập key, nối thẳng, quên vòng tay) |
-| *Cách khác: AstroBox + Mi Fitness SDK* (ẩn) | Thẻ **App bản đồ trên Mi Band** của cách cũ: Lưu file / Chia sẻ / Kiểm tra |
-| **Bản đồ dẫn đường** (đầu tab, chỉ khi đang chạy) | Bản đồ kiểu Google Maps cỡ lớn có tên đường, thanh chỉ dẫn xanh lá, thời gian còn lại; trạng thái app trên vòng tay và nút **Mở trên vòng tay** khi bạn đã thoát; **Xem màn hình vòng tay** (ảnh 16 màu gửi lên Mi Band); nút **Dừng** |
-| **Bản đồ trên Mi Band** | Trạng thái kết nối, nút **Dừng**, **Giao diện bản đồ** (Tự động / Sáng / Tối), kiểu màn hình đồng hồ + nút **Tùy chỉnh**, các tuỳ chọn |
-| **Tùy chỉnh giao diện** (màn riêng) | Hình Mi Band hiện đúng màn hình vòng tay; chọn **Chữ / Bản đồ / HUD**; Cỡ chữ, Thông tin, Tốc độ, Màn hình, Rung; Khôi phục mặc định (mục 9b) |
-| **Mi Band** | Chế độ thông báo chỉ dẫn: bật/tắt, kèm giờ đến, gửi thử |
-| **Lộ trình đã chia sẻ** | 📍 mở bản đồ trên Mi Band · ▶ chỉ mở Google Maps · 🗑 xoá |
+| Bản đồ & màn hình vòng tay | Kiểu màn hình (Chữ / Bản đồ / HUD) + **Tùy chỉnh**; nền Tự động / Sáng / Tối; hiện đường phố; tự bắt đầu khi chia sẻ từ Google Maps; mở kèm Google Maps |
+| Thông báo rẽ | Chế độ thông báo chỉ dẫn: bật/tắt, kèm giờ đến, **Gửi thử lên Mi Band** |
+| Quyền & Mi Fitness | Trạng thái quyền, hướng dẫn bật NeuroLoop trong Mi Fitness |
+| Kết nối & cài app (nâng cao) | Chọn file log khác, dán auth key, **Cập nhật app trên Mi Band**, nối thẳng khi dẫn đường, quên vòng tay; *Cách khác: cài bằng AstroBox* |
 
 ## 9. Màn hình trên vòng tay
 
@@ -309,6 +353,7 @@ Mở: tab Navi → thẻ **Bản đồ trên Mi Band** → **Tùy chỉnh**, ho�
 | **"Chưa cài app NeuroLoop trên vòng tay"** | Chọn lại file zip log, hoặc bấm **Hiện trên Mi Band**. Cách cũ: cài bằng AstroBox (mục 5b), file phải đúng bản dev hoặc prod với APK |
 | **"Chưa được Mi Fitness cấp quyền"** | Mở Mi Fitness, đồng ý hộp thoại cấp quyền cho NeuroLoop |
 | **"Không thấy vòng tay"** | Mở Mi Fitness, chờ vòng tay kết nối, rồi bấm **Kiểm tra** |
+| Mở app vòng tay và app điện thoại nhưng vòng tay không hiện bản đồ | Bản đồ chỉ có khi đang dẫn đường. Từ bản 1.2.1, vòng tay hiện *"Chưa dẫn đường"*: trong Google Maps chọn lộ trình → **Chia sẻ** → **Dẫn đường Mi Band** (hoặc gõ điểm đến trong tab Navi → **Bản đồ trên Mi Band**). Mở app nào trước cũng được (vòng tay chào lại mỗi 4 giây tới khi điện thoại trả lời) |
 | Vòng tay chỉ hiện "Đang chờ điện thoại…" | Chữ ký `.rpk` khác APK. Cài lại đúng file lấy từ chính APK đang dùng (nút **Lưu file**) |
 | AstroBox không thấy vòng tay | Đóng Mi Fitness, cấp quyền *Vị trí chính xác* và *Thiết bị lân cận* cho AstroBox |
 | AstroBox không lấy được auth key | Lấy key bằng `huami-token`, KlikBand Auth Key hoặc *Notify for Mi Band*, rồi nhập tay |
@@ -661,7 +706,7 @@ Tin nhắn là JSON dạng chuỗi UTF-8. Mỗi tin không quá khoảng 2,5 KB,
 | ĐT → VT | `{"t":"msg","s":"Đang chờ GPS…"}` | Chữ trạng thái khi chưa có ảnh |
 | ĐT → VT | `{"t":"end"}` | Kết thúc phiên |
 | ĐT → VT | `{"t":"cfg","keep":true}` | Cài đặt màn hình: giữ sáng hay không. Gửi khi app vòng tay mở (`hi`) và khi người dùng đổi |
-| VT → ĐT | `{"t":"hi"}` | App vòng tay vừa mở hoặc hiện lại, điện thoại gửi lại khung đầy đủ |
+| VT → ĐT | `{"t":"hi"}` | App vòng tay vừa mở hoặc hiện lại, điện thoại gửi lại khung đầy đủ. Vòng tay gửi lại mỗi 4 giây cho tới khi nhận được tin đầu tiên từ điện thoại. Chưa dẫn đường thì điện thoại (đang mở tab Navi) trả lời bằng `msg` hướng dẫn |
 | VT → ĐT | `{"t":"ack","id":7,"ok":true}` | Đã hiển thị khung, điện thoại được gửi khung tiếp theo |
 | VT → ĐT | `{"t":"bye"}` | Người dùng thoát app (hoặc app bị ẩn). Điện thoại ngừng gửi khung và không tự mở lại app |
 | VT → ĐT | `{"t":"stop"}` | Người dùng bấm **Dừng dẫn đường** trên vòng tay. Điện thoại dừng phiên |
@@ -764,11 +809,14 @@ app/
 │     │     ├─ GoogleMapsLauncher.kt           mở Google Maps
 │     │     ├─ NavigationPermissions.kt        quyền, mở Mi Fitness
 │     │     ├─ NavigationPlatformView.kt       ComposeView ↔ Flutter
-│     │     ├─ ui/NavigationScreen.kt          màn hình chính
-│     │     ├─ ui/DirectBandCard.kt            "Kết nối vòng tay": log → key → tắt Mi Fitness → cài
+│     │     ├─ ui/NavigationScreen.kt          tab Navi: trang chính, màn Cài đặt (⚙), chuyển trang
+│     │     ├─ ui/BandHeroCard.kt              thẻ Mi Band: hình vòng tay hiện đúng màn vòng tay + trạng thái + nút chính
+│     │     ├─ ui/SetupChecklistCard.kt        "Thiết lập lần đầu" (tự ẩn khi xong)
+│     │     ├─ ui/DestinationCard.kt           "Bạn muốn đi đâu?", phương tiện, lộ trình gần đây
+│     │     ├─ ui/DirectBandCard.kt            Cài đặt → Kết nối & cài app (nâng cao)
 │     │     ├─ ui/BandAppSetupCard.kt          cách cũ: cài app vòng tay bằng AstroBox
-│     │     ├─ ui/LiveMapCard.kt               bản đồ dẫn đường trên điện thoại + mở lại trên vòng tay
-│     │     ├─ ui/BandMapCard.kt               trạng thái, giao diện sáng/tối, tuỳ chọn
+│     │     ├─ ui/LiveMapCard.kt               bản đồ dẫn đường cỡ lớn trên điện thoại
+│     │     ├─ ui/BandMapCard.kt               Cài đặt → Bản đồ & màn hình vòng tay
 │     │     ├─ ui/BandDisplayScreen.kt         màn "Tùy chỉnh giao diện": Chữ / Bản đồ / HUD + các dòng cài đặt
 │     │     ├─ ui/BandMockup.kt                hình Mi Band chứa ảnh màn hình vòng tay
 │     │     ├─ ui/NavigationTheme.kt
@@ -799,6 +847,7 @@ app/
 │     │        ├─ MapTheme.kt                  màu sáng/tối, kiểu ô CARTO, NavText, BandAppPresence
 │     │        ├─ BandDisplay.kt               kiểu màn hình, BandDisplaySettings, VibrationMode, TurnAlerter, bảng màu theo kiểu
 │     │        ├─ BandPreview.kt               ảnh xem trước mẫu khi chưa dẫn đường
+│     │        ├─ BandStatus.kt                trạng thái thẻ Mi Band (màn vòng tay, chấm màu, nút chính) + danh sách thiết lập
 │     │        ├─ PaletteBuilder.kt            bảng 16 màu: màu giao diện + median cut màu nền
 │     │        ├─ IndexedPng.kt                PNG 4-bit 16 màu
 │     │        ├─ BandProtocol.kt              giao thức JSON
@@ -841,6 +890,10 @@ app/
 | Nhả kết nối khi rời tab | Kết nối thẳng giữ vòng tay độc quyền. Dịch vụ bản đồ và Mi Fitness cần dùng lại |
 | Giữ cách AstroBox + SDK làm phụ | Cho ai muốn giữ Mi Fitness chạy song song |
 | Kotlin + Compose trong tab Flutter | Theo yêu cầu viết bằng Kotlin, vẫn giữ thanh tab Flutter sẵn có |
+| Thẻ Mi Band luôn ở đầu tab, hình vòng tay vẽ lại đúng màn vòng tay | Giống trang thiết bị của Mi Fitness / Zepp: nhìn là biết đã kết nối chưa, vòng tay đang hiện gì, cần bấm gì |
+| Một nút chính theo tình huống, logic tách ở `BandStatus` | Người dùng không phải đọc nhiều thẻ để biết bước tiếp theo; kiểm thử được bằng unit test |
+| Gộp "Dẫn đường" và "Bản đồ trên Mi Band" thành một nút bắt đầu | Người dùng không cần phân biệt hai chế độ; tắt mở Google Maps ở Cài đặt nếu muốn |
+| Việc một lần → danh sách thiết lập tự ẩn; tuỳ chọn → màn Cài đặt riêng | Trang chính chỉ còn việc hằng ngày, kiểu Pixel Watch / Google Maps |
 
 ## 27. Dịch vụ miễn phí đang dùng
 
@@ -858,10 +911,11 @@ Nếu phát hành thương mại: cần xem lại điều khoản của CARTO v�
 ## 28. Giới hạn và trạng thái kiểm chứng
 
 **Đã kiểm chứng trên máy tính:**
-- 69/69 unit test qua: luồng kết nối thẳng với vòng tay giả lập, kênh Mi Fitness với dịch vụ giả lập,
+- 85/85 unit test qua (gồm trạng thái thẻ Mi Band và danh sách thiết lập): luồng kết nối thẳng với vòng tay giả lập, kênh Mi Fitness với dịch vụ giả lập,
   bảng màu 16 màu, chủ đề sáng/tối, cài đặt màn hình (lưu/đọc JSON), luật rung Tắt / Khi sắp rẽ / Mọi mốc,
   logic "chỉ tự mở app vòng tay một lần" và các tin `bye` / `stop` / `cfg`;
 - build APK dev, trong đó có `assets/band/neuroloop-map.rpk` và các quyền Bluetooth;
+- giao diện tab Navi mới chạy trên máy ảo Pixel 8 Pro (chưa có Mi Fitness, nên chỉ xem được trạng thái "Chưa kết nối"): thẻ Mi Band, thiết lập lần đầu, ô điểm đến, màn Cài đặt, nút Back, chạm hình vòng tay mở Tùy chỉnh;
 - build `.rpk` bằng aiot-toolkit 2.0.5, ký bằng chứng chỉ keystore debug.
 
 **Chưa kiểm chứng trên thiết bị thật:**

@@ -129,6 +129,22 @@ class BandAppPresenceTest {
     }
 
     @Test
+    fun idleReplyAnswersHelloWithGuidance() {
+        val reply = BandProtocol.idleReply("{\"t\":\"hi\"}")
+        assertTrue("band app must get an answer while no navigation runs", reply != null)
+        val o = org.json.JSONObject(reply!!)
+        assertEquals("msg", o.getString("t"))
+        assertEquals(BandProtocol.IDLE_TEXT, o.getString("s"))
+    }
+
+    @Test
+    fun idleReplyIgnoresOtherMessages() {
+        assertEquals(null, BandProtocol.idleReply("{\"t\":\"bye\"}"))
+        assertEquals(null, BandProtocol.idleReply("{\"t\":\"ack\",\"id\":1}"))
+        assertEquals(null, BandProtocol.idleReply("not json"))
+    }
+
+    @Test
     fun protocolParsesBye() {
         assertEquals(BandProtocol.Incoming.Bye, BandProtocol.parse("{\"t\":\"bye\"}"))
         assertEquals(BandProtocol.Incoming.Stop, BandProtocol.parse("{\"t\":\"stop\"}"))

@@ -126,6 +126,8 @@ const base64 = require('../../common/base64.js')
 
 const FILE_PREFIX = 'internal://files/nl_map_'
 const MENU_TIMEOUT_MS = 6000
+// Chưa nghe gì từ điện thoại → chào lại định kỳ (mở app vòng tay trước điện thoại, hoặc tin "hi" bị mất)
+const HELLO_RETRY_MS = 4000
 
 export default {
   data: {
@@ -142,6 +144,8 @@ export default {
     this.oldUri = ''
     this.ignoreTapUntil = 0
     this.menuTimer = null
+    this.helloTimer = null
+    this.heard = false // đã nhận tin nào từ điện thoại chưa
     this.exiting = false
     this.keepOn = true // điện thoại có thể tắt qua tin {"t":"cfg","keep":false}
     this.cleanupFiles()
@@ -160,17 +164,20 @@ export default {
   },
 
   onShow() {
+    this.heard = false // mở lại sau khi đã báo bye → cần điện thoại xác nhận lại
     this.keepScreen(this.keepOn)
     this.sayHi()
   },
 
   onHide() {
     // Ra khỏi app (vuốt về, tắt màn hình…) → báo điện thoại ngừng gửi; mở lại sẽ gửi "hi"
+    this.stopHelloRetry()
     this.keepScreen(false)
     this.sayBye()
   },
 
   onDestroy() {
+    this.stopHelloRetry()
     this.keepScreen(false)
     this.sayBye()
     this.clearMenuTimer()
@@ -232,6 +239,7 @@ export default {
     this.exiting = true
     this.menu = false
     this.clearMenuTimer()
+    this.stopHelloRetry()
     this.keepScreen(false)
     this.sayBye()
     try {
@@ -260,6 +268,26 @@ export default {
   sayHi() {
     this.exiting = false
     this.send({ t: 'hi' })
+    this.startHelloRetry()
+  },
+
+  /** Chào lại mỗi 4 giây cho tới khi điện thoại trả lời (tin hi đầu có thể đi trước khi điện thoại sẵn sàng). */
+  startHelloRetry() {
+    if (this.heard || this.helloTimer) return
+    this.helloTimer = setInterval(() => {
+      if (this.heard || this.exiting) {
+        this.stopHelloRetry()
+        return
+      }
+      this.send({ t: 'hi' })
+    }, HELLO_RETRY_MS)
+  },
+
+  stopHelloRetry() {
+    if (this.helloTimer) {
+      clearInterval(this.helloTimer)
+      this.helloTimer = null
+    }
   },
 
   sayBye() {
@@ -275,6 +303,8 @@ export default {
       }
     }
     if (!d || !d.t) return
+    this.heard = true
+    this.stopHelloRetry()
 
     if (d.t === 'f') {
       this.onChunk(d)

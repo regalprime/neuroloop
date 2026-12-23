@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,10 +36,38 @@ import com.neuroloop.neuroloop.navigation.map.NavMapRenderer
  */
 @Composable
 fun BandMockup(screen: Bitmap?, modifier: Modifier = Modifier, version: Int = 0) {
+    BandMockup(modifier) {
+        if (screen != null) {
+            androidx.compose.runtime.key(version, screen) {
+                Image(
+                    bitmap = screen.asImageBitmap(),
+                    contentDescription = "Màn hình Mi Band",
+                    contentScale = ContentScale.FillBounds,
+                    filterQuality = FilterQuality.Medium,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        } else {
+            CircularProgressIndicator(color = Color(0xFF8AB4F8))
+        }
+    }
+}
+
+/**
+ * Hình Mi Band 9 với nội dung màn hình tuỳ ý (vùng màn hình tỉ lệ 192:490, nền đen).
+ * [dimmed]: vòng tay không kết nối → viền nhạt đi.
+ */
+@Composable
+fun BandMockup(modifier: Modifier = Modifier, dimmed: Boolean = false, screen: @Composable BoxScope.() -> Unit) {
     val strap = Brush.verticalGradient(listOf(Color(0xFF2A2C30), Color(0xFF16171A)))
+    val metal = if (dimmed) {
+        listOf(Color(0xFF3C3E42), Color(0xFF5F6267), Color(0xFF3C3E42))
+    } else {
+        listOf(Color(0xFF55585E), Color(0xFF8C9097), Color(0xFF55585E))
+    }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         // Dây trên
-        Canvas(Modifier.fillMaxWidth(0.86f).height(34.dp)) {
+        Canvas(Modifier.fillMaxWidth(0.86f).height(28.dp)) {
             drawRoundRect(strap, topLeft = Offset(0f, 0f), size = Size(size.width, size.height + 20f), cornerRadius = CornerRadius(18f, 18f))
         }
         // Thân: viền kim loại + màn hình tỉ lệ 192:490
@@ -46,7 +75,7 @@ fun BandMockup(screen: Bitmap?, modifier: Modifier = Modifier, version: Int = 0)
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(percent = 34))
-                .background(Brush.horizontalGradient(listOf(Color(0xFF55585E), Color(0xFF8C9097), Color(0xFF55585E))))
+                .background(Brush.horizontalGradient(metal))
                 .padding(5.dp)
                 .clip(RoundedCornerShape(percent = 32))
                 .background(Color.Black)
@@ -58,26 +87,14 @@ fun BandMockup(screen: Bitmap?, modifier: Modifier = Modifier, version: Int = 0)
                     .fillMaxWidth()
                     .aspectRatio(NavMapRenderer.Layout.BAND.width / NavMapRenderer.Layout.BAND.height.toFloat())
                     .clip(RoundedCornerShape(percent = 28))
+                    .background(Color.Black)
                     .border(0.5.dp, Color(0xFF202124), RoundedCornerShape(percent = 28)),
                 contentAlignment = Alignment.Center,
-            ) {
-                if (screen != null) {
-                    androidx.compose.runtime.key(version, screen) {
-                        Image(
-                            bitmap = screen.asImageBitmap(),
-                            contentDescription = "Màn hình Mi Band",
-                            contentScale = ContentScale.FillBounds,
-                            filterQuality = FilterQuality.Medium,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                } else {
-                    CircularProgressIndicator(color = Color(0xFF8AB4F8))
-                }
-            }
+                content = screen,
+            )
         }
         // Dây dưới
-        Canvas(Modifier.fillMaxWidth(0.86f).height(34.dp)) {
+        Canvas(Modifier.fillMaxWidth(0.86f).height(28.dp)) {
             drawRoundRect(strap, topLeft = Offset(0f, -20f), size = Size(size.width, size.height + 20f), cornerRadius = CornerRadius(18f, 18f))
         }
     }
