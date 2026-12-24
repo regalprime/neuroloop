@@ -19,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -35,10 +36,10 @@ import com.neuroloop.neuroloop.navigation.map.SetupStep
 
 /** Các bước thiết lập một lần, đánh số kèm nút làm ngay; bước xong được gạch đi. Xong hết thì thẻ tự ẩn. */
 @Composable
-fun SetupChecklistCard(steps: List<SetupStep>, onAction: (SetupKind) -> Unit) {
+fun SetupChecklistCard(steps: List<SetupStep>, onAction: (SetupKind) -> Unit, onRecheck: () -> Unit) {
     val done = steps.count { it.done }
     // Bước kế tiếp: nút đặc nổi bật; các bước sau: nút viền
-    val next = steps.firstOrNull { !it.done }?.kind
+    val next = steps.firstOrNull { !it.done && !it.blocked }?.kind
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -75,20 +76,36 @@ fun SetupChecklistCard(steps: List<SetupStep>, onAction: (SetupKind) -> Unit) {
                             fontWeight = if (step.done) FontWeight.Normal else FontWeight.SemiBold,
                             textDecoration = if (step.done) TextDecoration.LineThrough else null,
                         )
-                        if (!step.done) Text(step.kind.detail, style = MaterialTheme.typography.bodySmall)
+                        if (!step.done) {
+                            Text(
+                                if (step.blocked) "Làm xong bước $index trước" else step.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            step.hint?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                            if (step.kind == SetupKind.BAND_CONNECTED && step.hint != null) {
+                                TextButton(onClick = onRecheck, contentPadding = PaddingValues(0.dp)) { Text("Kiểm tra lại ngay") }
+                            }
+                        }
                     }
-                    if (!step.done) {
+                    if (!step.done && !step.blocked) {
                         Spacer(Modifier.width(8.dp))
                         if (step.kind == next) {
                             Button(
                                 onClick = { onAction(step.kind) },
                                 contentPadding = PaddingValues(horizontal = 14.dp),
-                            ) { Text(setupActionLabel(step.kind)) }
+                            ) { Text(step.actionLabel ?: setupActionLabel(step.kind)) }
                         } else {
                             OutlinedButton(
                                 onClick = { onAction(step.kind) },
                                 contentPadding = PaddingValues(horizontal = 14.dp),
-                            ) { Text(setupActionLabel(step.kind)) }
+                            ) { Text(step.actionLabel ?: setupActionLabel(step.kind)) }
                         }
                     }
                 }

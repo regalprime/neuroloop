@@ -22,7 +22,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 class MiFitnessBandLink(
     private val openApi: suspend (onLost: () -> Unit) -> XmsApi?,
     private val dispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
+    // Vòng tay chưa hiện trong Mi Fitness → tự kiểm tra lại sau chừng này.
+    private val retryDelayMs: Long = 5_000,
 ) : BandLink {
+
+    /** Từng bước đã kiểm tra (hiện ở "Chi tiết kết nối" để người dùng biết kẹt ở đâu). */
+    @Volatile
+    override var trace: List<String> = emptyList()
+        private set
 
     override val sdkAvailable = true
 
@@ -52,13 +59,46 @@ class MiFitnessBandLink(
         if (!closed) onState?.invoke(s, detail)
     }
 
-    private suspend fun run() {
-        state(BandLinkState.CONNECTING, "Đang nối qua Mi Fitness…")
-        api?.close()
+    private fun step(t: MutableList<String>, line: String) {
+        t += line
+        trace = t.toList()
+        try {
+            android.util.Log.i(TAG, line)
+        } catch (_: Throwable) {
+            // unit test (android.jar giả) — bỏ qua
+        }
+    }
+
+    private fun rawInfo(a: XmsApi, t: MutableList<String>) {
+        val lines = try {
+            a.diagnostics()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        lines.forEach { step(t, "  · $it") }
+    }
+
+    /** Thử lại sau [retryDelayMs] mà KHÔNG báo "Đang kết nối" (tránh nháy giao diện). */
+    private fun retryLater() {
+        if (closed) return
+        job = scope.launch {
+            delay(retryDelayMs)
+            run(retry = true)
+        }
+    }
+
+    private suspend fun run(retry: Boolean = false) {
+        val t = mutableListOf<String>()
+        if (!retry) {
+            state(BandLinkState.CONNECTING, "Đang nối qua Mi Fitness…")
+            api?.close()
+            api = null
+        }
         nodeId = null
-        val a = try {
+        val a = api ?: try {
             openApi {
                 if (!closed) {
+                    api = null
                     state(BandLinkState.CONNECTING, "Mi Fitness vừa ngắt — đang nối lại…")
                     job = scope.launch {
                         delay(3_000)
@@ -70,30 +110,57 @@ class MiFitnessBandLink(
             null
         }
         if (a == null) {
-            state(BandLinkState.NO_DEVICE, "Không mở được dịch vụ của Mi Fitness — kiểm tra đã cài và đang chạy Mi Fitness")
+            step(t, "✗ Không mở được dịch vụ của Mi Fitness (chưa cài Mi Fitness, hoặc Mi Fitness bị chặn chạy nền)")
+            state(BandLinkState.NO_DEVICE, "Không mở được Mi Fitness — kiểm tra đã cài và cho Mi Fitness chạy nền")
+            retryLater()
             return
         }
         api = a
+        step(t, "✓ Đã mở dịch vụ Mi Fitness")
         try {
             val node = a.connectedNodes().firstOrNull()
             if (node == null) {
-                state(BandLinkState.NO_DEVICE, "Mi Fitness chưa kết nối vòng tay — mở Mi Fitness, chờ vòng tay kết nối")
+                step(t, "✗ Mi Fitness chưa thấy vòng tay nào đang kết nối")
+                rawInfo(a, t)
+                state(BandLinkState.NO_DEVICE, "Mi Fitness chưa kết nối vòng tay — mở Mi Fitness, chờ báo \"Đã kết nối\"")
+                retryLater()
                 return
             }
-            if (!a.checkPermission(node.id, XmsStatus.PERMISSION_DEVICE_MANAGER)) {
-                state(BandLinkState.NEED_PERMISSION, "Đồng ý yêu cầu cấp quyền trong Mi Fitness…")
-                val granted = a.requestPermission(
-                    node.id, listOf(XmsStatus.PERMISSION_DEVICE_MANAGER, XmsStatus.PERMISSION_NOTIFY),
-                )
+            step(t, "✓ Mi Fitness đang kết nối ${node.name ?: "vòng tay"}")
+
+            // Mi Fitness chỉ tạo mục quyền cho app sau lần xin đầu tiên (và tự cấp, không hiện hộp thoại):
+            // kiểm tra lỗi hay trả "chưa có" đều phải xin quyền.
+            val permitted = try {
+                a.checkPermission(node.id, XmsStatus.PERMISSION_DEVICE_MANAGER)
+            } catch (e: XmsException) {
+                step(t, "• Kiểm tra quyền: ${e.message}")
+                false
+            }
+            if (!permitted) {
+                step(t, "• Đang xin quyền gửi tin tới vòng tay…")
+                state(BandLinkState.CONNECTING, "Đang xin quyền trong Mi Fitness…")
+                val granted = try {
+                    a.requestPermission(
+                        node.id, listOf(XmsStatus.PERMISSION_DEVICE_MANAGER, XmsStatus.PERMISSION_NOTIFY),
+                    )
+                } catch (e: XmsException) {
+                    step(t, "✗ Xin quyền lỗi: ${e.message}")
+                    emptyList()
+                }
                 if (XmsStatus.PERMISSION_DEVICE_MANAGER !in granted) {
+                    step(t, "✗ Mi Fitness chưa cấp quyền cho NeuroLoop")
                     state(BandLinkState.NEED_PERMISSION, "Mi Fitness chưa cấp quyền cho NeuroLoop")
                     return
                 }
             }
+            step(t, "✓ Đã có quyền gửi tin tới vòng tay")
+
             if (!a.isWearAppInstalled(node.id)) {
-                state(BandLinkState.APP_NOT_INSTALLED, "Chưa có app bản đồ trên vòng tay — cài ở thẻ \"Kết nối vòng tay\"")
+                step(t, "✗ Mi Fitness không thấy app bản đồ trên vòng tay (chưa cài, hoặc khác tên gói/chữ ký với APK)")
+                state(BandLinkState.APP_NOT_INSTALLED, "Chưa có app bản đồ trên vòng tay — cài ở bước 5")
                 return
             }
+            step(t, "✓ Có app bản đồ trên vòng tay")
             try {
                 a.removeListener(node.id)
             } catch (_: XmsException) {
@@ -107,13 +174,19 @@ class MiFitnessBandLink(
                 if (text != null) handler?.invoke(text)
             }
             if (st != XmsStatus.SUCCESS) {
+                step(t, "✗ Không nhận được tin từ vòng tay: ${XmsStatus.text(st)}")
                 state(stateFor(st), XmsStatus.text(st))
                 return
             }
             nodeId = node.id
+            step(t, "✓ Sẵn sàng")
             state(BandLinkState.READY, "Qua Mi Fitness · ${node.name ?: "vòng tay"} (không cần tắt Mi Fitness)")
         } catch (e: XmsException) {
-            state(stateFor(e.code), e.message)
+            step(t, "✗ ${e.message} (mã ${e.code})")
+            rawInfo(a, t)
+            val s = stateFor(e.code)
+            state(s, e.message)
+            if (s == BandLinkState.NO_DEVICE) retryLater()
         }
     }
 
@@ -169,6 +242,8 @@ class MiFitnessBandLink(
     }
 
     companion object {
+        private const val TAG = "NeuroLoopBand"
+
         fun stateFor(code: Int): BandLinkState = when (code) {
             XmsStatus.DISCONNECTED, XmsStatus.TIMEOUT -> BandLinkState.NO_DEVICE
             XmsStatus.PERMISSION_DENIED -> BandLinkState.NEED_PERMISSION

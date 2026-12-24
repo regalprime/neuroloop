@@ -60,9 +60,9 @@ Có hai việc khác nhau: **cài** app lên vòng tay (một lần) và **gửi
 
 | Việc | Cách làm | Mi Fitness |
 |---|---|---|
-| **Gửi bản đồ** (hằng ngày, mặc định) | Qua dịch vụ `XMS_WEARABLE_SERVICE` của Mi Fitness, đúng kênh mà SDK interconnect chính thức và các app cộng đồng dùng (MiNavigateRing, VelaWatchNav, mi-band9-gaodenav…). NeuroLoop tự gọi dịch vụ này qua Binder nên **không cần file AAR** | **Vẫn chạy bình thường**, không phải tắt |
+| **Gửi bản đồ** (thử trước) | Qua dịch vụ `XMS_WEARABLE_SERVICE` của Mi Fitness (kênh interconnect chính thức), tự gọi qua Binder nên **không cần file AAR**. **Chỉ chạy với app được Xiaomi duyệt**: đã kiểm chứng trên Mi Fitness 3.60.0i, với NeuroLoop nó trả danh sách vòng tay rỗng | Vẫn chạy bình thường |
 | **Cài app lên vòng tay** (một lần) | APK lấy auth key từ log Mi Fitness, tự nối Bluetooth rồi gửi file `.rpk` | Tạm **buộc dừng ~1 phút** trong lúc cài, xong mở lại |
-| Gửi bản đồ bằng nối thẳng (dự phòng) | Bật **Nối thẳng khi dẫn đường**, dùng khi Mi Fitness không chuyển tin | Phải tắt trong lúc dẫn đường |
+| Gửi bản đồ bằng nối thẳng (**tự bật** khi Mi Fitness không cho) | Đã có auth key mà kênh Mi Fitness báo không thấy vòng tay / từ chối → app nhớ lại và tự chuyển sang nối thẳng | Phải buộc dừng trong lúc dẫn đường |
 | Cài bằng AstroBox (cách khác) | Mục 5b | AstroBox cũng cần đóng Mi Fitness |
 
 Vì sao việc cài vẫn phải tạm tắt Mi Fitness: dịch vụ của Mi Fitness không có lệnh cài app cho bên ngoài. Menu Debug
@@ -144,10 +144,12 @@ thì không cần chọn file zip.
 > trên điện thoại, đã mã hoá bằng Android Keystore, và không gửi key đi đâu.
 > Nếu **huỷ ghép đôi rồi ghép lại** vòng tay trong Mi Fitness, key sẽ đổi: xuất log lại rồi chọn lại file.
 
-**Nếu Mi Fitness không chuyển tin** (trạng thái báo *"Mi Fitness chưa cho NeuroLoop gửi tin"* dù đã đồng ý quyền, hoặc
-app trên vòng tay chỉ hiện *"Đang chờ điện thoại…"*): theo ghi chép của cộng đồng, một số bản Mi Fitness quốc tế chỉ
-chuyển tin cho app được Xiaomi duyệt. Khi đó bật **Nối thẳng khi dẫn đường**. NeuroLoop sẽ tự nối Bluetooth lúc dẫn
-đường, nên Mi Fitness phải tắt trong lúc đó và không đồng bộ bước chân, giấc ngủ hay thông báo. NeuroLoop tự nhả kết
+**Mi Fitness không chuyển tin cho NeuroLoop** (đã kiểm chứng trên Mi Fitness 3.60.0i quốc tế): Mi Fitness chỉ chuyển tin
+cho app được Xiaomi duyệt ("bond"); với app khác nó trả danh sách vòng tay rỗng, kể cả khi tên gói và chữ ký khớp. Vì vậy
+**đã có auth key thì app tự chuyển sang nối thẳng** (công tắc **Nối thẳng khi dẫn đường** tự bật, kèm dòng *"Đang tự
+bật…"*; tắt đi để thử lại qua Mi Fitness). Bước 4 đổi thành **Buộc dừng Mi Fitness**: Buộc dừng → quay lại, app tự nối.
+Trong lúc nối thẳng, Mi Fitness không đồng bộ bước chân, giấc ngủ hay thông báo; xong thì bấm **Mở Mi Fitness** trên thẻ
+Mi Band để nó nối lại. NeuroLoop tự nhả kết
 nối khi bạn rời tab Navi và khi phiên bản đồ kết thúc.
 
 ### 5b. Cách khác: cài bằng AstroBox
@@ -239,7 +241,14 @@ lần nằm trong danh sách thiết lập (tự ẩn khi xong), các tuỳ ch�
 Điện thoại biết app vòng tay đang mở hay đóng nhờ tin `hi` / `bye` của app vòng tay, kể cả khi chưa dẫn đường.
 
 **Thiết lập lần đầu** (chỉ hiện khi còn bước chưa xong): Vị trí · Đọc chỉ dẫn Google Maps · Gửi thông báo ·
-Kết nối Mi Band · Cài app bản đồ lên vòng tay. Mỗi bước có nút làm ngay; bước kế tiếp là nút đặc.
+Kết nối Mi Band · Cài app bản đồ lên vòng tay. Mỗi bước có nút làm ngay; bước kế tiếp là nút đặc. Bước chưa xong hiện
+**lý do bằng chữ đỏ** (lấy từ kết nối). Bước 4 có thêm **Kiểm tra lại ngay**. Bước 5 bị khoá (*"Làm xong bước 4 trước"*)
+tới khi Mi Fitness thấy vòng tay, vì không cài được khi chưa nối. **Bước 4 không có màn cấp quyền nào**: Mi Fitness tự
+cấp quyền cho NeuroLoop ở lần xin đầu tiên, chỉ cần Mi Fitness đang kết nối vòng tay.
+
+**Chi tiết kết nối** (hiện khi chưa kết nối được): từng bước app đã kiểm tra với Mi Fitness, đánh dấu ✓ / ✗ (mở dịch vụ →
+thấy vòng tay → quyền → app bản đồ → sẵn sàng). Nút **Sao chép để gửi hỗ trợ** gom thêm phiên bản Android, Mi Fitness, tên
+gói và chữ ký APK (không có auth key). Log cùng nội dung ghi ở logcat với tag `NeuroLoopBand`.
 
 **Bạn muốn đi đâu?** Gõ điểm đến rồi bấm → (hoặc phím Đi), hay chạm một lộ trình **Gần đây**: app **vừa gửi bản đồ lên
 Mi Band, vừa mở Google Maps** (tắt được ở Cài đặt → *Mở kèm Google Maps*). Chỉ còn một nút bắt đầu. **Xem tất cả** để
@@ -348,6 +357,8 @@ Mở: tab Navi → thẻ **Bản đồ trên Mi Band** → **Tùy chỉnh**, ho�
 | **"Vòng tay đang bận — tắt Mi Fitness"** (khi cài, hoặc khi bật nối thẳng) | Bấm nút **Buộc dừng Mi Fitness** trên thẻ → Buộc dừng → quay lại, app tự cài tiếp. Để vòng tay gần điện thoại. Trên máy Xiaomi, nếu vẫn không được thì dịch vụ *Xiaomi Interconnectivity* có thể đang giữ Bluetooth |
 | **"Auth key không đúng với vòng tay"** | Key đã đổi vì ghép đôi lại. Xuất log mới rồi chọn lại file |
 | Cài báo **"từ chối chữ ký"** | Vòng tay không nhận `.rpk` ký debug. Cần build `.rpk` ký release (mục 17) |
+| **Chia sẻ lúc đang dẫn đường: Maps hỏi "thoát chế độ chỉ dẫn", bấm Có thì nhảy sang chỗ khác, bấm Không thì "Không tìm được toạ độ"** | Khi đang dẫn đường, nút Chia sẻ của Maps chỉ gửi *tiến độ chuyến đi* ("Tôi đang trên đường tới… xem tiến độ trên Maps: link") — link này không có toạ độ điểm đến. Bản trước 25/12 coi cả câu là điểm đến rồi mở lại Maps. Nay app nhận ra loại chia sẻ này, **không mở lại Maps**, và chạy chế độ *theo Google Maps*: vòng tay hiện bản đồ quanh vị trí hiện tại + mũi tên, khoảng cách, tên đường, giờ đến đọc từ thông báo của Maps (cần bật "Đọc chỉ dẫn Google Maps"). Không có đường tuyến vẽ trên bản đồ; muốn có, chia sẻ *chỉ đường* ở màn xem tuyến trước khi bấm Bắt đầu. Maps dừng dẫn đường quá 45 giây thì phiên tự dừng |
+| **Luôn "Chưa kết nối", kẹt ở 3/5** dù đã chọn file log và vòng tay đã có app | *Cài mới / máy khác*: auth key nằm trong máy (Keystore), cài APK sạch hoặc đổi điện thoại thì phải chọn lại file log — khi chưa có key mà Mi Fitness không đưa vòng tay, bước 4 và thẻ Mi Band đổi nút thành **Chọn file log Mi Fitness** (trước đây bước 4 bắt chờ Mi Fitness mãi còn bước 5 bị khoá, nên kẹt vòng tròn). Mở **Chi tiết kết nối** để xem kẹt ở bước nào. *Không mở được dịch vụ*: Mi Fitness chưa cài hoặc bị chặn chạy nền (cho Mi Fitness chạy nền / tắt tối ưu pin). *Chưa thấy vòng tay* kèm `Dữ liệu vòng tay thô: 4B 00000000`: Mi Fitness không cho NeuroLoop dùng kênh này (cần Xiaomi duyệt) — có auth key thì app tự chuyển sang nối thẳng, làm theo bước 4 **Buộc dừng Mi Fitness**. *Chưa cấp quyền*: Mi Fitness không hiện hộp thoại; bản trước 25/12 bỏ qua bước xin quyền khi Mi Fitness báo lỗi lúc kiểm tra, đã sửa. Nếu vẫn kẹt, bấm **Sao chép để gửi hỗ trợ** |
 | Thẻ báo **"Thiếu SDK Xiaomi"** | Chỉ gặp ở cách cũ (5b), khi APK build lúc chưa có SDK. Dùng kết nối thẳng, hoặc build lại (mục 13) |
 | Thẻ báo **"APK này chưa kèm file .rpk"** | Nhà phát triển cần build app vòng tay trước khi build APK (mục 14–15) |
 | **"Chưa cài app NeuroLoop trên vòng tay"** | Chọn lại file zip log, hoặc bấm **Hiện trên Mi Band**. Cách cũ: cài bằng AstroBox (mục 5b), file phải đúng bản dev hoặc prod với APK |
@@ -640,10 +651,10 @@ Chỉ dẫn mới nhất cũng được `MapNavigationService` dùng làm chữ 
 dịch vụ bản đồ đang giữ kết nối.
 
 ```
-connect → getConnectedNodes ──(không có)──► NO_DEVICE
+connect → getConnectedNodes ──(không có)──► NO_DEVICE, tự thử lại sau 5 giây (không báo "Đang kết nối")
             │
             ▼
-        checkPermission(DEVICE_MANAGER) ──(chưa)──► requestPermission ──(từ chối)──► NEED_PERMISSION
+        checkPermission(DEVICE_MANAGER) ──(chưa, HOẶC lỗi)──► requestPermission ──(từ chối)──► NEED_PERMISSION
             │
             ▼
         isWearAppInstalled ──(false)──► APP_NOT_INSTALLED
@@ -658,7 +669,10 @@ Không có SDK thì trạng thái là `SDK_MISSING`.
 
 - **Mặc định:** dùng `BandLinkFactory`. Có file AAR thì dùng SDK chính thức. Không có thì dùng `MiFitnessBandLink`, tự
   gọi dịch vụ XMS của Mi Fitness bằng Binder, theo đúng các bước trong sơ đồ trên.
-- **Đã bật "Nối thẳng khi dẫn đường":** dùng `DirectBandLink`.
+- **Nối thẳng** (`DirectBandConfig.effectiveDirect`): có auth key VÀ (người dùng bật "Nối thẳng khi dẫn đường" HOẶC cờ
+  `mifit_blocked`). Cờ này được đặt khi kênh Mi Fitness báo `NO_DEVICE` / `NEED_PERMISSION` / `ERROR` mà đã có key
+  (`LinkRoute.shouldFallBackToDirect`), ở cả `BandLinkMonitor` lẫn `MapNavigationService`; kết nối được tạo lại ngay bằng
+  `DirectBandLink`. Tắt công tắc xoá cờ (thử lại qua Mi Fitness).
 
 Kênh Mi Fitness tự viết (`navigation/mifit/`):
 
@@ -911,7 +925,7 @@ Nếu phát hành thương mại: cần xem lại điều khoản của CARTO v�
 ## 28. Giới hạn và trạng thái kiểm chứng
 
 **Đã kiểm chứng trên máy tính:**
-- 85/85 unit test qua (gồm trạng thái thẻ Mi Band và danh sách thiết lập): luồng kết nối thẳng với vòng tay giả lập, kênh Mi Fitness với dịch vụ giả lập,
+- 106/106 unit test qua (gồm nhận ra chia sẻ "tiến độ chuyến đi" và chế độ theo Google Maps, chưa có key thì bước 4 chọn file log, trạng thái thẻ Mi Band, danh sách thiết lập, xin quyền khi kiểm tra quyền lỗi, tự thử lại khi chưa thấy vòng tay, tự chuyển sang nối thẳng): luồng kết nối thẳng với vòng tay giả lập, kênh Mi Fitness với dịch vụ giả lập,
   bảng màu 16 màu, chủ đề sáng/tối, cài đặt màn hình (lưu/đọc JSON), luật rung Tắt / Khi sắp rẽ / Mọi mốc,
   logic "chỉ tự mở app vòng tay một lần" và các tin `bye` / `stop` / `cfg`;
 - build APK dev, trong đó có `assets/band/neuroloop-map.rpk` và các quyền Bluetooth;
@@ -935,8 +949,9 @@ Nếu phát hành thương mại: cần xem lại điều khoản của CARTO v�
 **Giới hạn đã biết:**
 - Tuyến trên vòng tay do OSRM vẽ qua các điểm của lộ trình Google, không phải polyline gốc của Google.
 - Xe máy tính tuyến như ô tô, vì OSRM không có hồ sơ xe máy.
-- Cài app lên vòng tay cần tạm buộc dừng Mi Fitness khoảng 1 phút. Chỉ chế độ dự phòng "Nối thẳng khi dẫn đường" mới
-  cần tắt Mi Fitness trong suốt lúc dẫn đường.
+- Mi Fitness quốc tế (3.60.0i) không chuyển tin cho NeuroLoop vì app chưa được Xiaomi duyệt, nên thực tế dẫn đường đi
+  bằng nối thẳng: Mi Fitness phải buộc dừng trong suốt lúc dẫn đường. Vượt được giới hạn này chỉ có cách root + LSPosed
+  (MiWearBridge), không dùng cho người dùng thường.
 - **Kênh Mi Fitness tự viết chưa thử trên máy thật.** Mã giao dịch và cách đóng gói Parcel suy ra từ thứ tự hàm AIDL mà
   WatchSDK dựng lại. Nếu Mi Fitness đổi giao diện thì kênh này hỏng. Khi đó đặt file AAR chính thức (mục 13) hoặc bật nối
   thẳng. MiWearBridge cho rằng Mi Fitness quốc tế có thể chặn app chưa được Xiaomi duyệt (bond); điều này chưa kiểm chứng.

@@ -137,11 +137,23 @@ object BandLinkMonitor {
                 val reply = BandProtocol.idleReply(text) ?: return@setOnMessage
                 idleScope.launch { l.send(reply) }
             }
-            l.connect { state, detail -> MapSessionRepository.link(state, detail) }
+            val app = context.applicationContext
+            l.connect { state, detail ->
+                // Mi Fitness quốc tế không cho app chưa được Xiaomi duyệt gửi tin (trả danh sách vòng tay rỗng):
+                // đã có auth key thì nhớ lại và chuyển sang nối thẳng.
+                if (LinkRoute.shouldFallBackToDirect(state, DirectBandConfig.isConfigured(app), viaMiFitness = l !is DirectBandLink)) {
+                    DirectBandConfig.setMiFitnessBlocked(app, true)
+                    MapSessionRepository.link(BandLinkState.CONNECTING, "Mi Fitness không cho kết nối — chuyển sang nối thẳng…", l.trace)
+                    main.post { if (link === l) check(app) }
+                } else {
+                    MapSessionRepository.link(state, detail, l.trace)
+                }
+            }
         }
     }
 
     private val idleScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
 
     @Volatile
     private var installing = false
@@ -200,7 +212,7 @@ object BandLinkMonitor {
  */
 object BandLinks {
     fun create(context: Context): BandLink =
-        if (DirectBandConfig.isConfigured(context) && DirectBandConfig.useDirectLink(context)) {
+        if (DirectBandConfig.effectiveDirect(context)) {
             DirectBandLink(context.applicationContext)
         } else {
             BandLinkFactory.create(context.applicationContext)

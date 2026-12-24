@@ -71,7 +71,10 @@ class XmsBinderApi private constructor(private val remote: IBinder) : XmsApi {
         val cb = object : CallbackBinder(D_NODE_CALLBACK) {
             override fun handle(index: Int, data: Parcel) {
                 when (index) {
-                    0 -> r.complete(readNodes(data))
+                    0 -> {
+                        lastNodesRaw = rawWords(data)
+                        r.complete(readNodes(data))
+                    }
                     1 -> r.completeExceptionally(XmsException(readStatus(data)))
                 }
             }
@@ -193,6 +196,15 @@ class XmsBinderApi private constructor(private val remote: IBinder) : XmsApi {
         }
     }
 
+    // Dữ liệu thô Mi Fitness gửi về ở lần hỏi vòng tay gần nhất (để chẩn đoán khi danh sách rỗng)
+    @Volatile
+    private var lastNodesRaw: String? = null
+
+    override fun diagnostics(): List<String> = listOf(
+        "Mức API dịch vụ: ${apiLevel() ?: "?"}",
+        "Dữ liệu vòng tay thô: ${lastNodesRaw ?: "(chưa có)"}",
+    )
+
     override fun close() {
         messageListener = null
     }
@@ -259,6 +271,16 @@ class XmsBinderApi private constructor(private val remote: IBinder) : XmsApi {
         }
 
         private fun readStatus(p: Parcel): Int = if (p.readInt() != 0) p.readInt() else XmsStatus.REMOTE_ERROR
+
+        /** Các từ 32-bit còn lại trong Parcel (tối đa 48), không làm đổi vị trí đọc. */
+        private fun rawWords(p: Parcel): String {
+            val start = p.dataPosition()
+            val total = p.dataAvail()
+            val words = ArrayList<String>()
+            while (p.dataAvail() >= 4 && words.size < 48) words += "%08x".format(p.readInt())
+            p.setDataPosition(start)
+            return "${total}B " + words.joinToString(" ")
+        }
 
         private fun readNodes(p: Parcel): List<XmsNode> {
             val n = p.readInt()

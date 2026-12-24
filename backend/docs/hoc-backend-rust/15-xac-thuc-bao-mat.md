@@ -1,7 +1,7 @@
 # 15. Xác thực và bảo mật
 
 > **Mục tiêu:** hiểu đăng nhập hoạt động thế nào và tránh các lỗi bảo mật phổ biến.
-> **Đọc kèm:** [`auth_service.rs`](../notes-api/src/application/auth_service.rs) (các bước đăng nhập) và [`infra/security/`](../notes-api/src/infra/security/) (Argon2, JWT) trong `notes-api`.
+> **Đọc kèm:** [`login.rs`](../notes-api/crates/application/src/auth/commands/login.rs) (các bước đăng nhập) và [`security/`](../notes-api/crates/infrastructure/src/security/) (Argon2, JWT) trong `notes-api`.
 
 ## 1. Hai khái niệm khác nhau
 
@@ -53,11 +53,13 @@ App                         Server
 | Thu hồi ngay | Khó | Dễ, xóa dòng đó |
 | Cách bù | Token ngắn hạn + refresh token | |
 
+`notes-api` kết hợp cả hai: access token là JWT sống 15 phút, refresh token là chuỗi ngẫu nhiên lưu trong database nên thu hồi được. Đọc phần [Các luồng tài khoản](../notes-api/README.md#các-luồng-tài-khoản) để xem cả xác nhận email, quên mật khẩu và chống thử mật khẩu.
+
 Phía app: lưu token bằng `flutter_secure_storage`, không dùng `shared_preferences`.
 
 ## 4. Extractor bắt buộc đăng nhập
 
-`notes-api` tự viết extractor `CurrentUser` trong [`http/extract.rs`](../notes-api/src/http/extract.rs):
+`notes-api` tự viết extractor `CurrentUser` trong [`current_user.rs`](../notes-api/crates/api/src/extractors/current_user.rs):
 
 ```rust
 async fn list(
@@ -75,7 +77,7 @@ SELECT * FROM notes WHERE id = $1                      -- ❌ ai có id đều �
 SELECT * FROM notes WHERE id = $1 AND user_id = $2     -- ✅
 ```
 
-Đăng nhập rồi **chưa đủ**. Mọi truy vấn phải kiểm tra dữ liệu có thuộc về người đó. Lấy `user_id` từ token, **không** lấy từ body hay URL. Test `users_cannot_touch_each_others_notes` trong [`notes-api/tests/api.rs`](../notes-api/tests/api.rs) kiểm tra đúng việc này.
+Đăng nhập rồi **chưa đủ**. Mọi truy vấn phải kiểm tra dữ liệu có thuộc về người đó. Lấy `user_id` từ token, **không** lấy từ body hay URL. Test `users_cannot_touch_each_others_notes` trong [`tests/api/notes.rs`](../notes-api/crates/api/tests/api/notes.rs) kiểm tra đúng việc này.
 
 ## 6. CORS
 

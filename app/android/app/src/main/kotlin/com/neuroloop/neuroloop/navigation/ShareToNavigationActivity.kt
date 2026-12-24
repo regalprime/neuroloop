@@ -32,6 +32,11 @@ class ShareToNavigationActivity : Activity() {
             return
         }
 
+        if (route.followMaps) {
+            followGoogleMaps(route)
+            return
+        }
+
         NavigationRepository.addSharedRoute(route)
 
         if (!NavigationPermissions.isListenerEnabled(this)) {
@@ -55,6 +60,23 @@ class ShareToNavigationActivity : Activity() {
             GoogleMapsLauncher.Result.ROUTE_PREVIEW -> toast("Bấm \"Bắt đầu\" trong Google Maps để gửi chỉ dẫn lên Mi Band")
             GoogleMapsLauncher.Result.FAILED -> toast("Không mở được Google Maps")
         }
+    }
+
+    /**
+     * "Tiến độ chuyến đi": Maps đang dẫn đường rồi. KHÔNG mở lại Maps (Maps sẽ hỏi thoát chế độ chỉ dẫn, và câu chia sẻ
+     * không phải địa điểm nên Maps nhảy sang chỗ khác) — chỉ đưa bản đồ + chỉ dẫn của Maps lên vòng tay.
+     */
+    private fun followGoogleMaps(route: SharedRoute) {
+        MapSessionRepository.init(applicationContext)
+        if (!MapNavigationService.hasLocationPermission(this)) {
+            toast("Bật quyền vị trí trong tab Navi để hiện bản đồ trên Mi Band")
+            return
+        }
+        MapNavigationService.start(this, route, NavigationRepository.state.value.travelMode)
+        toast(
+            if (NavigationPermissions.isListenerEnabled(this)) "Đang đưa chỉ dẫn của Google Maps lên Mi Band"
+            else "Bật \"Đọc chỉ dẫn Google Maps\" trong tab Navi, nếu không vòng tay chỉ hiện bản đồ, không có hướng rẽ",
+        )
     }
 
     private fun toast(message: String) {

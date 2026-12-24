@@ -159,8 +159,10 @@ object NavigationRepository {
 
     private fun loadHistory(): List<SharedRoute> = try {
         val arr = JSONArray(prefs.getString(KEY_HISTORY, "[]"))
-        (0 until arr.length()).map { i ->
+        (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
+            // Bản cũ lưu nhầm lời chia sẻ "tiến độ chuyến đi" như một địa điểm → bỏ
+            if (MapsShareParser.isTripProgress(o.getString("title"))) return@mapNotNull null
             SharedRoute(
                 id = o.getLong("id"),
                 title = o.getString("title"),

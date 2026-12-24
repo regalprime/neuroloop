@@ -86,7 +86,7 @@ match loi {
 }
 ```
 
-Xem thực tế ở hàm `map_error` trong [`notes-api/src/infra/postgres/mod.rs`](../notes-api/src/infra/postgres/mod.rs).
+Xem thực tế trong [`user_repository.rs`](../notes-api/crates/infrastructure/src/postgres/user_repository.rs) của `notes-api`: ở đó email trùng được xử lý ngay trong câu SQL bằng `ON CONFLICT`.
 
 ## 7. `query_as` hay `query_as!`?
 

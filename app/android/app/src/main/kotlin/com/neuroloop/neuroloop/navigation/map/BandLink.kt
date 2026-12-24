@@ -22,6 +22,9 @@ enum class BandLinkState(val label: String) {
  */
 interface BandLink {
     val sdkAvailable: Boolean
+
+    /** Các bước kết nối đã kiểm tra (✓ / ✗), để người dùng thấy kẹt ở đâu. */
+    val trace: List<String> get() = emptyList()
     fun connect(onState: (BandLinkState, String?) -> Unit)
     fun setOnMessage(handler: (String) -> Unit)
     /** @return true nếu vòng tay (hoặc Mi Fitness) xác nhận đã nhận. */

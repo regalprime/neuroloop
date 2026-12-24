@@ -16,6 +16,8 @@ data class MapSessionState(
     val routeSource: String? = null,
     val linkState: BandLinkState? = null,
     val linkDetail: String? = null,
+    /** Các bước kết nối đã kiểm tra (✓ / ✗) — "Chi tiết kết nối". */
+    val linkTrace: List<String> = emptyList(),
     /** Ảnh giống hệt khung gửi lên vòng tay. */
     val preview: Bitmap? = null,
     /** Bản đồ dẫn đường cỡ lớn cho màn hình điện thoại (có tên đường, đủ màu). */
@@ -115,8 +117,8 @@ object MapSessionRepository {
 
     internal fun status(text: String) = _state.update { it.copy(status = text) }
 
-    internal fun link(state: BandLinkState, detail: String?) =
-        _state.update { it.copy(linkState = state, linkDetail = detail) }
+    internal fun link(state: BandLinkState, detail: String?, trace: List<String> = emptyList()) =
+        _state.update { it.copy(linkState = state, linkDetail = detail, linkTrace = trace) }
 
     internal fun preview(bitmap: Bitmap) = _state.update { it.copy(preview = bitmap) }
 

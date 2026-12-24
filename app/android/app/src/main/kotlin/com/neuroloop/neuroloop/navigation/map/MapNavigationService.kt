@@ -1,5 +1,7 @@
 package com.neuroloop.neuroloop.navigation.map
 
+import com.neuroloop.neuroloop.navigation.direct.DirectBandConfig
+import com.neuroloop.neuroloop.navigation.direct.DirectBandLink
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -59,6 +61,7 @@ class MapNavigationService : Service() {
         private const val EXTRA_URL = "url"
         private const val EXTRA_QUERY = "query"
         private const val EXTRA_MODE = "mode"
+        private const val EXTRA_FOLLOW = "follow_maps"
 
         private const val CHANNEL_ID = "neuroloop_band_map_service"
         private const val NOTIFICATION_ID = 77_010
@@ -78,6 +81,7 @@ class MapNavigationService : Service() {
                 .putExtra(EXTRA_URL, route.url)
                 .putExtra(EXTRA_QUERY, route.navigationQuery)
                 .putExtra(EXTRA_MODE, mode.name)
+                .putExtra(EXTRA_FOLLOW, route.followMaps)
             ContextCompat.startForegroundService(context, intent)
         }
 
@@ -131,6 +135,10 @@ class MapNavigationService : Service() {
     private var lastRouteAt = 0L
     private var routing = false
     private var arrivedAt = 0L
+    /** Lời chia sẻ không có điểm đến → không tự tính tuyến, hiện chỉ dẫn của Google Maps (xem [FollowGuidance]). */
+    private var followMaps = false
+    /** Lần cuối còn thấy chỉ dẫn của Google Maps (chế độ theo Maps). */
+    private var followSeenAt = 0L
     private val alerter = TurnAlerter()
     /** Giá trị "giữ sáng" đã gửi cho app vòng tay (null = chưa gửi / app vừa mở lại). */
     @Volatile private var sentKeepScreen: Boolean? = null
@@ -147,11 +155,30 @@ class MapNavigationService : Service() {
             buffers = 2, // giao diện còn đang vẽ ảnh trước khi dịch vụ vẽ ảnh sau
         )
         BandLinkMonitor.release() // kết nối thẳng chỉ cho một phiên: nhường cho dịch vụ
-        link = BandLinks.create(applicationContext)
-        link.setOnMessage(::onBandMessage)
-        link.connect { state, detail ->
+        openLink()
+    }
+
+    private val mainHandler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+
+    private fun openLink() {
+        val l = BandLinks.create(applicationContext)
+        link = l
+        l.setOnMessage(::onBandMessage)
+        l.connect { state, detail ->
+            // Mi Fitness không cho app gửi tin mà đã có auth key → nhớ lại và chuyển sang nối thẳng (như tab Navi)
+            if (LinkRoute.shouldFallBackToDirect(state, DirectBandConfig.isConfigured(applicationContext), viaMiFitness = l !is DirectBandLink)) {
+                DirectBandConfig.setMiFitnessBlocked(applicationContext, true)
+                MapSessionRepository.link(BandLinkState.CONNECTING, "Mi Fitness không cho kết nối — chuyển sang nối thẳng…", l.trace)
+                mainHandler.post {
+                    if (link === l) {
+                        l.close()
+                        openLink()
+                    }
+                }
+                return@connect
+            }
             linkReady = state == BandLinkState.READY
-            MapSessionRepository.link(state, detail)
+            MapSessionRepository.link(state, detail, l.trace)
             if (linkReady) {
                 forceFrame = true
                 awaitingAck = -1
@@ -191,6 +218,7 @@ class MapNavigationService : Service() {
             url = intent?.getStringExtra(EXTRA_URL),
             navigationQuery = intent?.getStringExtra(EXTRA_QUERY),
             sharedAt = System.currentTimeMillis(),
+            followMaps = intent?.getBooleanExtra(EXTRA_FOLLOW, false) == true,
         )
         mode = intent?.getStringExtra(EXTRA_MODE)
             ?.let { runCatching { TravelMode.valueOf(it) }.getOrNull() } ?: TravelMode.MOTORBIKE
@@ -225,25 +253,17 @@ class MapNavigationService : Service() {
     private suspend fun runSession(shared: SharedRoute) {
         MapSessionRepository.started(shared.title)
         resetSession()
+        followMaps = shared.followMaps
+        followSeenAt = 0L
 
-        status("Đang đọc lộ trình Google Maps…")
-        val resolved = withContext(Dispatchers.IO) {
-            runCatching { DestinationResolver.resolveRoute(shared) }.getOrNull()
-        }
-        if (resolved == null) {
-            status("Không tìm được toạ độ \"${shared.title}\"")
+        if (followMaps) {
+            // "Tiến độ chuyến đi": không có điểm đến → không tự tính tuyến, theo chỉ dẫn của Google Maps
+            destination = null
+            stops.clear()
+            MapSessionRepository.routeSource(FollowGuidance.SOURCE)
+        } else if (!resolveShared(shared)) {
             return
         }
-        destination = resolved.destination
-        stops.clear()
-        stops.addAll(resolved.waypoints.dropLast(1))
-        resolved.mode?.let { mode = it }
-        val source = if (resolved.fromGoogleRoute) {
-            "Theo lộ trình Google Maps · ${resolved.waypoints.size} điểm"
-        } else {
-            "Theo điểm đến đã chọn"
-        }
-        MapSessionRepository.routeSource(source)
 
         status("Đang chờ GPS…")
         val firstFix = withTimeoutOrNull(90_000) {
@@ -255,9 +275,11 @@ class MapNavigationService : Service() {
             return
         }
 
-        val start = LatLng(firstFix.latitude, firstFix.longitude)
-        dropPassedStops(start, START_STOP_RADIUS)
-        if (!computeRoute(start, null)) return
+        if (!followMaps) {
+            val start = LatLng(firstFix.latitude, firstFix.longitude)
+            dropPassedStops(start, START_STOP_RADIUS)
+            if (!computeRoute(start, null)) return
+        }
         status("Đang dẫn đường")
 
         while (scope.isActive) {
@@ -266,12 +288,40 @@ class MapNavigationService : Service() {
             } catch (t: Throwable) {
                 status("Lỗi: ${t.message}")
             }
+            if (followMaps && FollowGuidance.ended(followSeenAt, System.currentTimeMillis())) {
+                status("Google Maps đã dừng dẫn đường")
+                stopSelf()
+                return
+            }
             if (arrivedAt > 0 && System.currentTimeMillis() - arrivedAt > 25_000) {
                 stopSelf()
                 return
             }
             delay(400)
         }
+    }
+
+    /** Đọc toạ độ điểm đến / các điểm của lộ trình được chia sẻ. */
+    private suspend fun resolveShared(shared: SharedRoute): Boolean {
+        status("Đang đọc lộ trình Google Maps…")
+        val resolved = withContext(Dispatchers.IO) {
+            runCatching { DestinationResolver.resolveRoute(shared) }.getOrNull()
+        }
+        if (resolved == null) {
+            status("Không tìm được toạ độ \"${shared.title}\"")
+            return false
+        }
+        destination = resolved.destination
+        stops.clear()
+        stops.addAll(resolved.waypoints.dropLast(1))
+        resolved.mode?.let { mode = it }
+        val source = if (resolved.fromGoogleRoute) {
+            "Theo lộ trình Google Maps · ${resolved.waypoints.size} điểm"
+        } else {
+            "Theo điểm đến đã chọn"
+        }
+        MapSessionRepository.routeSource(source)
+        return true
     }
 
     private fun resetSession() {
@@ -314,12 +364,58 @@ class MapNavigationService : Service() {
         return true
     }
 
+    /** Những gì bản đồ hiện ở một nhịp (chung cho điện thoại và vòng tay). */
+    private class Guidance(
+        val maneuver: Maneuver,
+        val distanceText: String,
+        val instruction: String,
+        val thenManeuver: Maneuver?,
+        val durationText: String,
+        val detailText: String,
+        val turnProgress: Float?,
+        val ahead: List<LatLng>,
+        val nextManeuverPoint: LatLng?,
+    )
+
     private suspend fun tick() {
         val loc = location ?: return
-        val r = route ?: return
-        val t = tracker ?: return
         val now = System.currentTimeMillis()
         val pos = LatLng(loc.latitude, loc.longitude)
+        val g = (if (followMaps) followGuidance(loc, now) else routeGuidance(loc, pos, now)) ?: return
+        render(loc, pos, now, g)
+    }
+
+    private suspend fun onArrived(now: Long) {
+        if (arrivedAt != 0L) return
+        arrivedAt = now
+        if (MapSessionRepository.state.value.display.vibration != VibrationMode.OFF) sendBuzz(long = true)
+        status("Đã đến nơi")
+    }
+
+    /** Chế độ theo Google Maps: bản đồ quanh vị trí hiện tại, chữ và mũi tên lấy từ thông báo của Maps. */
+    private suspend fun followGuidance(loc: Location, now: Long): Guidance {
+        val google = NavigationRepository.state.value.current
+        if (google != null) followSeenAt = now
+        if (loc.hasBearing() && loc.hasSpeed() && loc.speed > 1.5f) heading = loc.bearing.toDouble()
+        val v = FollowGuidance.view(google)
+        if (v.arrived) onArrived(now) else maybeAlert(v.maneuver, v.instruction, v.distanceMeters)
+        return Guidance(
+            maneuver = v.maneuver,
+            distanceText = v.distanceText,
+            instruction = v.instruction,
+            thenManeuver = null,
+            durationText = if (v.arrived) "Đã đến nơi" else v.durationText,
+            detailText = FollowGuidance.SOURCE,
+            turnProgress = null,
+            ahead = emptyList(),
+            nextManeuverPoint = null,
+        )
+    }
+
+    /** Tuyến tự tính (OSRM) theo lộ trình chia sẻ; null = nhịp này không vẽ (đang tính lại tuyến…). */
+    private suspend fun routeGuidance(loc: Location, pos: LatLng, now: Long): Guidance? {
+        val r = route ?: return null
+        val t = tracker ?: return null
         dropPassedStops(pos, PASSED_STOP_RADIUS)
         val st = t.update(pos)
 
@@ -330,7 +426,7 @@ class MapNavigationService : Service() {
             status("Lệch tuyến — đang tính lại…")
             val h = if (loc.hasBearing() && loc.speed > 2) loc.bearing.toDouble() else null
             if (computeRoute(pos, h)) status("Đang dẫn đường")
-            return
+            return null
         }
 
         // ---- hướng bản đồ: hướng di chuyển GPS, đứng yên thì theo hướng tuyến
@@ -353,11 +449,7 @@ class MapNavigationService : Service() {
                 distanceText = "Đến nơi"
                 distanceMeters = 0
                 instruction = MapSessionRepository.state.value.destinationTitle ?: ""
-                if (arrivedAt == 0L) {
-                    arrivedAt = now
-                    if (MapSessionRepository.state.value.display.vibration != VibrationMode.OFF) sendBuzz(long = true)
-                    status("Đã đến nơi")
-                }
+                onArrived(now)
             }
             google != null -> {
                 maneuver = google.maneuver
@@ -376,16 +468,6 @@ class MapNavigationService : Service() {
 
         if (!arrived) maybeAlert(maneuver, instruction, distanceMeters)
 
-        // ---- dữ liệu chung cho bản đồ điện thoại và vòng tay
-        val settings = MapSessionRepository.state.value
-        val theme = settings.themeMode.resolve(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
-        val showTiles = settings.showMapTiles
-        val zoom = when {
-            mode == TravelMode.WALKING -> 17
-            loc.hasSpeed() && loc.speed > 16f -> 15
-            else -> 16
-        }
-        val speedKmh = if (loc.hasSpeed() && loc.speed > 0.8f) (loc.speed * 3.6f).roundToInt() else null
         // "Sau đó": lần rẽ kế tiếp nữa cách lần rẽ sắp tới < 250 m (chỉ biết khi dùng chỉ dẫn OSRM)
         val thenManeuver = if (google == null && !arrived) {
             st.nextStep?.let { next ->
@@ -396,8 +478,6 @@ class MapNavigationService : Service() {
         val avgSpeed = max(r.distance / max(r.duration, 1.0), 1.0)
         val remainingSec = st.remaining / avgSpeed
         val eta = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now + (remainingSec * 1000).toLong()))
-        val display = settings.display
-        val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now))
         // Tiến độ tới chỗ rẽ: phần đã đi của đoạn từ chỗ rẽ trước tới chỗ rẽ kế tiếp
         val turnProgress = st.nextStep?.let { next ->
             val idx = r.steps.indexOf(next)
@@ -413,20 +493,53 @@ class MapNavigationService : Service() {
         while (i < r.points.size && r.cumulative[i] <= limitAlong) ahead += r.points[i++]
         if (i < r.points.size) ahead += r.points[i]
 
-        fun frame(style: TileStyle, shown: BandDisplaySettings) = NavMapRenderer.Frame(
-            position = pos,
-            bearing = heading,
-            zoom = zoom,
-            routeAhead = ahead,
-            nextManeuverPoint = if (google == null) st.nextStep?.let { r.points[it.index] } else null,
-            destination = destination,
-            stops = stops.toList(),
+        return Guidance(
             maneuver = maneuver,
             distanceText = distanceText,
             instruction = instruction,
             thenManeuver = thenManeuver,
             durationText = if (arrived) "Đã đến nơi" else NavText.duration(remainingSec),
             detailText = "${Geo.formatDistance(st.remaining)} · $eta",
+            turnProgress = turnProgress,
+            ahead = ahead,
+            nextManeuverPoint = if (google == null) st.nextStep?.let { r.points[it.index] } else null,
+        )
+    }
+
+    /** Vẽ bản đồ điện thoại và gửi khung lên vòng tay khi cần. */
+    private suspend fun render(loc: Location, pos: LatLng, now: Long, g: Guidance) {
+        val distanceText = g.distanceText
+        val instruction = g.instruction
+        val thenManeuver = g.thenManeuver
+        val turnProgress = g.turnProgress
+
+        // ---- dữ liệu chung cho bản đồ điện thoại và vòng tay
+        val settings = MapSessionRepository.state.value
+        val theme = settings.themeMode.resolve(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
+        val showTiles = settings.showMapTiles
+        val zoom = when {
+            mode == TravelMode.WALKING -> 17
+            loc.hasSpeed() && loc.speed > 16f -> 15
+            else -> 16
+        }
+        val speedKmh = if (loc.hasSpeed() && loc.speed > 0.8f) (loc.speed * 3.6f).roundToInt() else null
+        val display = settings.display
+        val clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now))
+
+        fun frame(style: TileStyle, shown: BandDisplaySettings) = NavMapRenderer.Frame(
+            position = pos,
+            bearing = heading,
+            zoom = zoom,
+            routeAhead = g.ahead,
+            nextManeuverPoint = g.nextManeuverPoint,
+            destination = destination,
+            stops = stops.toList(),
+            maneuver = g.maneuver,
+            distanceText = distanceText,
+            instruction = instruction,
+            thenManeuver = thenManeuver,
+            durationText = g.durationText,
+            detailText = g.detailText,
             speedKmh = speedKmh,
             theme = theme,
             tile = if (showTiles && shown.style == BandDisplayStyle.MAP) tiles.provider(style) else null,

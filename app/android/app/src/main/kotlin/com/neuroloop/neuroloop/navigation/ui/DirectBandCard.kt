@@ -46,6 +46,8 @@ fun DirectBandCard(
     waitingForceStop: Boolean,
     useDirect: Boolean,
     onUseDirectChange: (Boolean) -> Unit,
+    /** Đang tự bật vì Mi Fitness không cho app gửi tin tới vòng tay. */
+    autoDirect: Boolean = false,
     onPickLog: () -> Unit,
     onInstall: () -> Unit,
     onForceStop: () -> Unit,
@@ -178,7 +180,15 @@ fun DirectBandCard(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Switch(checked = useDirect, onCheckedChange = onUseDirectChange, enabled = band != null)
+                    Switch(checked = useDirect || autoDirect, onCheckedChange = onUseDirectChange, enabled = band != null)
+                }
+                if (autoDirect && !useDirect) {
+                    Text(
+                        "Đang tự bật: Mi Fitness không cho NeuroLoop gửi tin tới vòng tay (chỉ app được Xiaomi duyệt mới dùng được kênh đó). " +
+                            "Tắt để thử lại qua Mi Fitness.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
                 Text(
                     "Xoá file zip trong Download/wearablelog sau khi xong — trong đó có khoá của vòng tay. " +

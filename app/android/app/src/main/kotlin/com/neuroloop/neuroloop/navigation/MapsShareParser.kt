@@ -16,6 +16,19 @@ import android.net.Uri
  */
 object MapsShareParser {
 
+    const val FOLLOW_TITLE = "Đang dẫn đường trên Google Maps"
+
+    private val tripProgressMarkers = listOf(
+        "đang trên đường tới", "đang trên đường đến", "tiến độ đi đường", "tiến độ chuyến đi",
+        "on my way", "trip progress", "follow my trip",
+    )
+
+    /** Lời chia sẻ "tiến độ chuyến đi" (Tôi đang trên đường tới… / I'm on my way…): không có điểm đến. */
+    fun isTripProgress(text: String?): Boolean {
+        val lower = text?.lowercase() ?: return false
+        return tripProgressMarkers.any { lower.contains(it) }
+    }
+
     private val urlRegex = Regex("""https?://\S+""")
 
     private val directionPrefixes = listOf(
@@ -28,6 +41,10 @@ object MapsShareParser {
 
     fun parse(text: String?, subject: String?, now: Long = System.currentTimeMillis()): SharedRoute? {
         val raw = text?.trim().orEmpty()
+        // Maps đang dẫn đường chỉ chia sẻ được "tiến độ chuyến đi": link không có điểm đến → đi theo chỉ dẫn của Maps
+        if (isTripProgress(raw) || isTripProgress(subject)) {
+            return SharedRoute(now, FOLLOW_TITLE, null, null, null, now, followMaps = true)
+        }
         val url = urlRegex.find(raw)?.value?.trimEnd(')', '.', ',', '"', '\'')
         val lines = raw.replace(urlRegex, "")
             .lines()

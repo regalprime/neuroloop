@@ -86,7 +86,7 @@ Trong hàm async, tránh việc chiếm thread lâu mà không có `.await`: `st
 let hash = tokio::task::spawn_blocking(move || hash_password(&pw)).await;
 ```
 
-Xem thực tế trong [`notes-api/src/infra/security/argon2_hasher.rs`](../notes-api/src/infra/security/argon2_hasher.rs).
+Xem thực tế trong [`argon2_password_hasher.rs`](../notes-api/crates/infrastructure/src/security/argon2_password_hasher.rs) của `notes-api`.
 
 ## Bài tập
 

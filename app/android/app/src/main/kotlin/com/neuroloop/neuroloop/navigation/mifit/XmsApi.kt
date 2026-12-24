@@ -16,6 +16,9 @@ interface XmsApi {
     suspend fun sendMessage(nodeId: String, data: ByteArray): Int
     suspend fun addListener(nodeId: String, onMessage: (ByteArray) -> Unit): Int
     suspend fun removeListener(nodeId: String): Int
+
+    /** Thông tin thô để chẩn đoán (mức API, dữ liệu Mi Fitness trả về lần hỏi vòng tay gần nhất). */
+    fun diagnostics(): List<String> = emptyList()
     fun close()
 }
 

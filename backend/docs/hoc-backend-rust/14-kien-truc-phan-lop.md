@@ -87,7 +87,24 @@ Không phải lúc nào cũng cần. Với API nhỏ, vài file phẳng và hand
 | Test không cần database | Khó | Dễ |
 | Hợp với | Dự án nhỏ, thử nghiệm | Dự án lớn dần, nhiều luật |
 
-Bạn đã đặt `src/domain/error.rs` và thêm `async-trait`, nên bài 20 đi theo hướng phân lớp. Bản đầy đủ hơn, có đăng nhập và phân trang, nằm ở [`notes-api`](../notes-api/README.md).
+## 7. Từ bản học tới bản doanh nghiệp
+
+Bài 20 chỉ có một tính năng nên mỗi tầng là một **thư mục** trong cùng một crate. [`notes-api`](../notes-api/README.md) lớn hơn nên mỗi tầng là một **crate** riêng, theo cách của Microsoft và các dự án Rust lớn (README của nó có link nguồn).
+
+Lợi ích chính: compiler giữ luật phụ thuộc. `domain/Cargo.toml` không khai báo `sqlx` thì viết `use sqlx` trong domain là không biên dịch được.
+
+| Bài 20 | `notes-api`, trong `crates/` |
+|---|---|
+| `domain/note.rs` | `domain/src/note/`, mỗi khái niệm một file |
+| `domain/error.rs` | `domain/src/validation_error.rs` và `application/src/common/app_error.rs` |
+| `domain/repository.rs` | `application/src/ports/note_repository.rs` |
+| `application/note_service.rs` | `application/src/notes/commands/` và `queries/`, mỗi việc một file |
+| `infra/` | `infrastructure/` |
+| `http/` | `api/` |
+
+Trait repository đặt ở `domain` hay `application` đều gặp trong thực tế. `notes-api` đặt ở `application` cùng với các trait khác (gửi mail, băm mật khẩu), vì chính use case là bên cần chúng.
+
+Đọc phần "Năm crate" và "Đọc code theo thứ tự này" trong README của `notes-api`.
 
 ## Tự kiểm tra
 

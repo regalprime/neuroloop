@@ -18,9 +18,18 @@ services:
       timeout: 3s
       retries: 10
 
-  # Chỉ chạy khi gọi: docker compose --profile full up --build
+  # Hộp thư giả cho máy dev: nhận mọi email nhưng không gửi đi đâu.
+  # Mở http://127.0.0.1:8025 để đọc.
+  mail:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  # Hai service dưới chỉ chạy khi gọi: docker compose --profile full up --build
   api:
     build: .
+    image: notes-api:dev
     profiles: ["full"]
     depends_on:
       db:
@@ -28,8 +37,24 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/notes
       JWT_SECRET: chi-dung-tren-may-dev-chi-dung-tren-may-dev
+      APP_URL: http://localhost:8080
     ports:
       - "127.0.0.1:3000:3000"
+
+  worker:
+    build: .
+    image: notes-api:dev
+    command: ["worker"]
+    profiles: ["full"]
+    depends_on:
+      db:
+        condition: service_healthy
+      mail:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/notes
+      SMTP_URL: smtp://mail:1025
+      EMAIL_FROM: Notes <no-reply@example.com>
 
 volumes:
   notes-api-data:

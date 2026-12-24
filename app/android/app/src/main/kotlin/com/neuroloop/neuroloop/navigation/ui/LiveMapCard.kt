@@ -38,7 +38,8 @@ fun LiveMapCard(state: MapSessionState) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.padding(horizontal = 4.dp)) {
                 Text(
-                    "Đến ${state.destinationTitle ?: "điểm đến"}",
+                    state.destinationTitle?.takeIf { it == com.neuroloop.neuroloop.navigation.MapsShareParser.FOLLOW_TITLE }
+                        ?: "Đến ${state.destinationTitle ?: "điểm đến"}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,

@@ -27,6 +27,7 @@ object DirectBandConfig {
     private const val K_TAIL = "tail"
     private const val K_TRANSPORT = "transport"
     private const val K_USE_DIRECT = "use_direct"
+    private const val K_MIFIT_BLOCKED = "mifit_blocked"
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -79,9 +80,27 @@ object DirectBandConfig {
      */
     fun useDirectLink(context: Context): Boolean = prefs(context).getBoolean(K_USE_DIRECT, false)
 
+    /** Người dùng tắt công tắc → thử lại qua Mi Fitness (xoá luôn cờ "Mi Fitness không cho"). */
     fun setUseDirectLink(context: Context, value: Boolean) {
-        prefs(context).edit().putBoolean(K_USE_DIRECT, value).apply()
+        prefs(context).edit().putBoolean(K_USE_DIRECT, value).apply {
+            if (!value) putBoolean(K_MIFIT_BLOCKED, false)
+        }.apply()
     }
+
+    /** Mi Fitness từng trả danh sách vòng tay rỗng / từ chối → dùng nối thẳng. */
+    fun miFitnessBlocked(context: Context): Boolean = prefs(context).getBoolean(K_MIFIT_BLOCKED, false)
+
+    fun setMiFitnessBlocked(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(K_MIFIT_BLOCKED, value).apply()
+    }
+
+    /** Kênh thực dùng: nối thẳng nếu có key và (người dùng bật, hoặc Mi Fitness không cho). */
+    fun effectiveDirect(context: Context): Boolean =
+        com.neuroloop.neuroloop.navigation.map.LinkRoute.useDirect(
+            hasKey = isConfigured(context),
+            userDirect = useDirectLink(context),
+            miFitnessBlocked = miFitnessBlocked(context),
+        )
 
     fun rememberTransport(context: Context, kind: String) {
         prefs(context).edit().putString(K_TRANSPORT, kind).apply()

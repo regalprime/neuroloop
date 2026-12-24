@@ -46,6 +46,8 @@ data class SharedRoute(
     /** Chuỗi tìm kiếm cho `google.navigation:q=`; null thì mở thẳng [url]. */
     val navigationQuery: String?,
     val sharedAt: Long,
+    /** Không có điểm đến (chia sẻ "tiến độ chuyến đi" khi Maps đang dẫn đường) → vòng tay theo chỉ dẫn của Maps. */
+    val followMaps: Boolean = false,
 )
 
 data class NavigationUiState(

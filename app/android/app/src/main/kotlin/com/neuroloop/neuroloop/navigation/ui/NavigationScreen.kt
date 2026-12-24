@@ -30,6 +30,7 @@ import androidx.core.app.ActivityCompat
 import androidx.compose.runtime.LaunchedEffect
 import com.neuroloop.neuroloop.navigation.map.BandAppPackage
 import com.neuroloop.neuroloop.navigation.map.BandLinkMonitor
+import com.neuroloop.neuroloop.navigation.map.BandLinkState
 import com.neuroloop.neuroloop.navigation.map.MapNavigationService
 import com.neuroloop.neuroloop.navigation.map.MapSessionRepository
 import androidx.compose.foundation.layout.Arrangement
@@ -127,6 +128,12 @@ fun NavigationScreen(activity: Activity) {
     }
 
     fun toast(msg: String) = Toast.makeText(activity, msg, Toast.LENGTH_SHORT).show()
+
+    fun copyDiagnostics() {
+        val cm = activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("NeuroLoop", bandDiagnosticsText(activity, MapSessionRepository.state.value)))
+        toast("Đã sao chép chi tiết kết nối")
+    }
 
     fun navigate(route: SharedRoute) {
         when (GoogleMapsLauncher.startNavigation(activity, route, state.travelMode)) {
@@ -280,6 +287,10 @@ fun NavigationScreen(activity: Activity) {
         if (waitingForceStop) runInstall()
     }
 
+    // Nối thẳng: người dùng bật, hoặc app tự bật vì Mi Fitness không cho gửi tin (đọc lại khi trạng thái kết nối đổi)
+    val autoDirect = remember(mapState.linkState, useDirectLink, directBand) { DirectBandConfig.miFitnessBlocked(activity) }
+    val directMode = remember(mapState.linkState, useDirectLink, directBand) { DirectBandConfig.effectiveDirect(activity) }
+
     val hero = BandStatus.hero(
         BandStatusInput(
             link = mapState.linkState,
@@ -291,6 +302,7 @@ fun NavigationScreen(activity: Activity) {
             installing = directBusy,
             waitingForceStop = waitingForceStop,
             hasKey = directBand != null,
+            directMode = directMode,
         ),
     )
 
@@ -319,7 +331,11 @@ fun NavigationScreen(activity: Activity) {
             SetupKind.LOCATION -> requestLocation()
             SetupKind.NOTIFICATION_ACCESS -> NavigationPermissions.openListenerSettings(activity)
             SetupKind.POST_NOTIFICATIONS -> NavigationPermissions.requestPostNotifications(activity)
-            SetupKind.BAND_CONNECTED -> openMiFitness()
+            SetupKind.BAND_CONNECTED -> when {
+                directMode -> onHeroAction(HeroAction.FORCE_STOP)
+                SetupChecklist.needsLog(mapState.linkState, hasKey = directBand != null, direct = false) -> pickLog()
+                else -> openMiFitness()
+            }
             SetupKind.BAND_APP -> if (directBand != null) runInstall() else pickLog()
         }
     }
@@ -413,6 +429,7 @@ fun NavigationScreen(activity: Activity) {
                             onForceStop = { onHeroAction(HeroAction.FORCE_STOP) },
                             onInstall = { runInstall() },
                             useDirect = useDirectLink,
+                            autoDirect = autoDirect,
                             onUseDirectChange = { on ->
                                 DirectBandConfig.setUseDirectLink(activity, on)
                                 useDirectLink = on
@@ -462,6 +479,9 @@ fun NavigationScreen(activity: Activity) {
         notificationAccess = permissions.listenerEnabled,
         postNotifications = permissions.canNotify,
         link = mapState.linkState,
+        linkDetail = mapState.linkDetail,
+        direct = directMode,
+        hasKey = directBand != null,
     )
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -486,7 +506,10 @@ fun NavigationScreen(activity: Activity) {
             if (mapState.running) item { LiveMapCard(mapState) }
             if (state.current != null) item { CurrentInstructionCard(state) }
             if (SetupChecklist.visible(setupSteps, mapState.linkState)) item {
-                SetupChecklistCard(setupSteps, ::onSetupAction)
+                SetupChecklistCard(setupSteps, ::onSetupAction, onRecheck = { withBluetooth { BandLinkMonitor.check(activity) } })
+            }
+            if (!mapState.running && mapState.linkState != BandLinkState.READY && mapState.linkTrace.isNotEmpty()) item {
+                LinkDiagnosticsCard(mapState.linkTrace, onCopy = ::copyDiagnostics)
             }
             if (!mapState.running) item {
                 DestinationCard(

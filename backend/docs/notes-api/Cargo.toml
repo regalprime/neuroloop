@@ -1,30 +1,42 @@
-[package]
-name = "notes-api"
-version = "0.2.0"
-edition = "2024"
+# Workspace: mỗi tầng là một crate riêng.
+# Cargo giữ luật phụ thuộc: `domain` không khai báo sqlx thì không thể `use sqlx`.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
 
-[dependencies]
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Khai báo phiên bản một chỗ, các crate con chỉ ghi `ten.workspace = true`.
+[workspace.dependencies]
+application = { path = "crates/application" }
+domain = { path = "crates/domain" }
+infrastructure = { path = "crates/infrastructure" }
+
 argon2 = "0.6.0"
 async-trait = "0.1.92"
 axum = "0.8.9"
 chrono = { version = "0.4.46", features = ["serde"] }
 dotenvy = "0.15.7"
+getrandom = "0.4.4"
+http-body-util = "0.1.5"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "tokio1-rustls", "ring", "webpki-roots"] }
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.3"
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "migrate", "macros"] }
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["catch-panic", "request-id", "timeout", "trace"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 
-[dev-dependencies]
-http-body-util = "0.1.5"
-serde_json = "1.0.157"
-tower = { version = "0.5.3", features = ["util"] }
-
-[lints.rust]
+[workspace.lints.rust]
 unsafe_code = "forbid"
 
 # Argon2 không tối ưu thì mỗi lần đăng nhập mất cả giây khi chạy bản debug.
